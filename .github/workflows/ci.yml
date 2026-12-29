@@ -150,6 +150,8 @@ jobs:
           cargo audit --file fuzz/Cargo.lock --deny warnings
       - name: Fetch advisory database for policy gate
         run: cargo deny fetch
+      - name: Fetch locked fuzz dependencies for offline policy check
+        run: cargo fetch --locked --manifest-path fuzz/Cargo.toml
       - name: License, source, and advisory policy
         run: |
           cargo deny --offline --all-features check
