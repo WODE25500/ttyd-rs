@@ -11,5 +11,9 @@ paths = [
   '''(^|/)docs/''',
   '''(^|/)tests/''',
   '''(^|/)fuzz/''',
-  '''^frontend/index\.html$''',
+  '''(^|/)frontend/index\.html$''',
+]
+regexes = [
+  '''YWxpY2U6czNjcmV0''',
+  '''t\.FourKeyMap''',
 ]
