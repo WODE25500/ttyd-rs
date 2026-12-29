@@ -51,8 +51,15 @@ available.
 ## Dependabot policy
 
 GitHub reports vulnerability alerts and Dependabot security updates as
-enabled. `.github/dependabot.yml` checks root Cargo dependencies, fuzz Cargo
-dependencies, and GitHub Actions weekly with bounded open-PR groups.
+enabled. `.github/dependabot.yml` checks Cargo updates weekly for both `/` and
+`/fuzz` through one `directories` block, and checks GitHub Actions weekly with
+bounded open-PR groups.
+
+The Cargo block uses `groups.rust-dependencies.group-by: dependency-name`.
+Dependabot therefore opens one PR per dependency and updates the root and
+fuzz lockfiles together whenever both manifests require that dependency.
+Dependencies that only exist in a development graph, such as
+`tokio-tungstenite`, correctly change only the root lockfile.
 
 No automatic merge is configured. Every Dependabot PR must pass the exact
 `main` workflow and be reviewed for:
@@ -65,37 +72,46 @@ No automatic merge is configured. Every Dependabot PR must pass the exact
 Patch/minor updates may be merged only when their checks are complete and
 green. Major or behavior-changing updates stay open for deliberate migration.
 
-### Open dependency PR review on 2026-12-30
-
-Both PR branches were refreshed with current `main` using GitHub's normal
-merge-branch operation; no force-push or history rewrite was used.
+### Dependency PR resolution on 2026-12-30
 
 - PR
-  [#1](https://github.com/WODE25500/ttyd-rs/pull/1) proposes
+  [#1](https://github.com/WODE25500/ttyd-rs/pull/1) updated
   `actions/checkout` 4.4.0→7.0.1, `actions/cache` 4.3.0→6.1.0,
   `actions/upload-artifact` 4.6.2→7.0.2, and
-  `gitleaks/gitleaks-action` 2.3.9→3.0.0. PR run
+  `gitleaks/gitleaks-action` 2.3.9→3.0.0. Its original PR run
   [`52632713608`](https://github.com/WODE25500/ttyd-rs/actions/runs/52632713608)
-  failed only the secret-scan step: v3.0.0 calls
+  failed only the secret-scan step because v3.0.0 calls
   `GET /repos/WODE25500/ttyd-rs/pulls/1/commits` and receives HTTP 403 under
-  the repository's `contents: read` workflow permission. The other eight PR
-  jobs and push-context run `52632704881` passed. It remains open because
-  moving four Actions across major versions and adding a `pull-requests: read`
-  permission requirement needs an explicit migration review.
+  `contents: read`. Main now grants only the supply-chain job
+  `pull-requests: read` alongside `contents: read`, and disables PR comments.
+  Dependabot recreated the PR; runs `52636397971` (push) and
+  `52636405468` (PR) passed all nine jobs, and the update merged as
+  `a754395`.
 - PR
-  [#2](https://github.com/WODE25500/ttyd-rs/pull/2) proposes `base64`
-  0.22.1→0.23.1, `nix` 0.28.0→0.32.0, and `tokio-tungstenite`
-  0.29.0→0.30.0. Both the PR run
-  [`52632714679`](https://github.com/WODE25500/ttyd-rs/actions/runs/52632714679)
-  and push-context run
-  [`52632705490`](https://github.com/WODE25500/ttyd-rs/actions/runs/52632705490)
-  failed only at `cargo fetch --locked --manifest-path fuzz/Cargo.toml` because
-  `fuzz/Cargo.lock` was not regenerated. The other eight jobs passed. It
-  remains open because the update crosses all three `0.x` boundaries and
-  `base64` 0.23 enables its `simd-unsafe` feature by default; those changes
-  require a focused review and a matching fuzz lock update.
+  [#2](https://github.com/WODE25500/ttyd-rs/pull/2) grouped `base64`, `nix`,
+  and `tokio-tungstenite`, but the old separate `/fuzz` block did not update
+  `fuzz/Cargo.lock`, so `cargo fetch --locked` failed. After the configuration
+  changed, Dependabot confirmed it could not recreate this old entry. The PR
+  was closed as superseded, and Dependabot created:
+  - PR [#3](https://github.com/WODE25500/ttyd-rs/pull/3), `base64`
+    0.22.1→0.23.1, including both lockfiles; push/PR runs `52636397245` and
+    `52636408659` passed; merged as `71ae6f1`;
+  - PR [#4](https://github.com/WODE25500/ttyd-rs/pull/4), `nix`
+    0.28.0→0.32.0, including both lockfiles; push/PR runs `52636414010` and
+    `52636420293` passed; merged as `c37ab36`;
+  - PR [#5](https://github.com/WODE25500/ttyd-rs/pull/5),
+    `tokio-tungstenite` 0.29.0→0.30.0, changing only the root development
+    lockfile; Dependabot rebased it after the other merges and push/PR runs
+    `52638360706` and `52638366550` passed; merged as `2d86465`.
 
-Neither PR is auto-merged.
+The `base64` 0.23 update adds a default `simd-unsafe` feature; the follow-up
+hardening commit selects `std` only because the project uses Base64 solely for
+short, bounded auth tokens. The upgraded direct dependencies are `base64
+0.23.1` (scalar `std` engine), `nix 0.32.0`, and `tokio-tungstenite 0.30.0`.
+Older transitive pins retained by upstream crates remain in the lockfiles and
+passed the advisory and license gates.
+
+No dependency PR is auto-merged.
 
 ## Bounded runtime fuzzing
 
