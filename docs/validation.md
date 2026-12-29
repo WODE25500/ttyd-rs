@@ -24,7 +24,7 @@ Default branch: `main`
 ## Local gates
 
 All Rust commands ran from `F:\CODEX\ttyd-rs-prototype` against a clean
-worktree after commit `7772262`.
+worktree after final commit `900cf87`.
 
 | Command | Result |
 | --- | --- |
@@ -39,7 +39,7 @@ worktree after commit `7772262`.
 | `cargo deny --offline --all-features check` | Passed: advisories, bans, licenses, sources |
 | `cargo deny --offline --all-features --manifest-path fuzz/Cargo.toml check` | Passed |
 | PowerShell and Bash script syntax checks | Passed |
-| gitleaks history scan (`--log-opts --all`, 11 commits) | Passed: no leaks |
+| gitleaks history scan (`--log-opts --all`, 12 commits) | Passed: no leaks |
 | gitleaks export scan of 46 tracked/non-ignored files | Passed: no leaks |
 
 The 45 tests are:
@@ -69,8 +69,8 @@ were finalized. Both archives and checksum manifests were identical:
 
 ```text
 Archive: ttyd-rs-0.2.0-x86_64-pc-windows-msvc.zip
-Run A:   73e46fb059d968c20d33ec8f18ec1e264643f476694b8dfa348494ae614fd2b0
-Run B:   73e46fb059d968c20d33ec8f18ec1e264643f476694b8dfa348494ae614fd2b0
+Run A:   0a3383e8160f90e802201e2b14728a3123d77ae6a3e2f361c8f1aec830fd4743
+Run B:   0a3383e8160f90e802201e2b14728a3123d77ae6a3e2f361c8f1aec830fd4743
 ```
 
 `scripts/verify-release.ps1` and `scripts/verify-release.sh` both verified the
