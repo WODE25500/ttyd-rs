@@ -1,3 +1,11 @@
 /target/
 /dist/
 /fuzz/target/
+
+# Local credentials and signing-key material must never be committed.
+.env
+.env.*
+*.private.pem
+*.key
+*.p12
+*.pfx
