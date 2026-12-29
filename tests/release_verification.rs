@@ -123,8 +123,8 @@ fn generate_test_signing_material(
 
     run_checked(
         Command::new(openssl)
-            .args(["genpkey", "-algorithm", "RSA"])
-            .args(["-pkeyopt", "rsa_keygen_bits:2048"])
+            .args(["genpkey", "-algorithm", "EC"])
+            .args(["-pkeyopt", "ec_paramgen_curve:P-256"])
             .arg("-out")
             .arg(&private_key),
     );

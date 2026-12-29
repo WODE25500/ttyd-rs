@@ -328,22 +328,28 @@ See [`release.md`](release.md).
 `scripts/verify-release.ps1` and `scripts/verify-release.sh` fail closed on a
 missing OpenSSL-compatible verifier, trusted public key, or detached SHA-256
 signature. They validate the release manifest and checksums before invoking
-the external verifier.
+the external verifier. Production signing is decided as offline ECDSA P-256
+with SHA-256, an encrypted PKCS#8 private key, and an SPKI PEM public key;
+see [`signing.md`](signing.md).
 
 The governance model, Dependabot review policy, scheduled fuzz behavior,
-branch-protection payload, and remaining signing decisions are documented in
-[`governance.md`](governance.md). Branch protection and repository rulesets
-are currently blocked by the private repository's GitHub plan; the exact API
-403 response and prepared configuration are recorded there.
+branch-protection payload, signing custody, and release steps are documented
+in [`governance.md`](governance.md) and [`signing.md`](signing.md). Branch
+protection and repository rulesets are currently blocked by the private
+repository's GitHub plan; the exact API 403 response and prepared
+configuration are recorded there.
 
 ## Remaining release risks and gaps
 
 The project must not be represented as public-release-ready until these are
 resolved:
 
-- production signing identity, HSM/KMS custody, timestamping, verification,
-  rotation, and revocation;
-- protected artifact publication and production signing;
+- execution of the owner's offline P-256 key ceremony and public-key commit;
+  no production private key exists yet;
+- Microsoft-trusted Authenticode signing and RFC 3161 timestamping before
+  broad public Windows distribution;
+- a protected signed-artifact publication job that keeps the private key
+  offline;
 - long-running libFuzzer campaigns and shared corpus management beyond the
   bounded weekly/manual smoke;
 - enforced branch protection/rulesets while the private repository remains

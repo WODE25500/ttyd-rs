@@ -15,6 +15,7 @@ ttyd-rs-0.2.0-<target>/
   docs/governance.md
   docs/governance/branch-protection-main.json
   docs/release.md
+  docs/signing.md
   licenses/LICENSE.ttyd.txt
   BUILD-INFO.json
   LICENSE
@@ -92,11 +93,13 @@ reproducibility with a pinned toolchain plus container or VM image.
 
 ## Signing hook
 
-The scripts never embed a signing key. A trusted local operator or CI secret
-boundary may run an OpenSSL-compatible signer before the release metadata and
-checksums are finalized. The supported detached convention is a standard
-SHA-256 signature over the exact archive bytes, stored beside the archive as
-`<archive>.sig`.
+The scripts never embed a signing key. Production signing is owner-controlled
+and offline: ECDSA P-256 with SHA-256, encrypted PKCS#8 private key, and a
+detached DER signature over the exact archive bytes at `<archive>.sig`. The
+full algorithm, public-key distribution, custody, rotation, and revocation
+decision is in [`signing.md`](signing.md).
+
+The signing command runs before release metadata and checksums are finalized.
 
 PowerShell:
 
@@ -108,15 +111,15 @@ $archive = Join-Path $output 'ttyd-rs-0.2.0-x86_64-pc-windows-msvc.zip'
   -SignCommand 'C:\Program Files\Git\usr\bin\openssl.exe' `
   -SignArgument @(
     'dgst', '-sha256', '-sign',
-    'F:\secure\release-private.pem',
+    'F:\offline\ttyd-rs-release-p256-2026.private.pem',
     '-out', "$archive.sig"
   )
 ```
 
 The signing command receives the archive path as its final argument. The
-private key must be provided by the production HSM/KMS or an explicitly
-protected temporary mount; it must never enter the repository or workflow
-logs.
+private key stays on the offline signing media, OpenSSL prompts for the
+passphrase interactively, and neither key nor passphrase enters the
+repository, CI, or logs.
 
 Bash uses the same convention through a signer wrapper:
 
@@ -132,14 +135,10 @@ for example, `openssl dgst -sha256 -sign <private-key> -out "${archive}.sig"
 metadata are written after the hook returns, so they describe the signed
 archive and record `signed: true` with `hook_executed: true`.
 
-The repository intentionally provides no fake key, certificate, timestamp
-authority, or signature. Public release still requires:
-
-- a production signing identity and key held outside this repository;
-- an HSM, cloud KMS, or isolated CI secret store;
-- timestamping and certificate-chain requirements where applicable;
-- documented key rotation, revocation, and incident response;
-- a protected release job and immutable artifact retention policy.
+The repository intentionally contains no production key, certificate,
+timestamp authority, or signature. The owner-only offline ceremony and
+custody procedure is in [`signing.md`](signing.md). No release-signing secret
+may be added to GitHub Actions.
 
 ## Verify a release
 
@@ -161,7 +160,7 @@ PowerShell:
 .\scripts\verify-release.ps1 `
   -ReleaseDirectory F:\tmp\ttyd-rs-signed `
   -ArchiveName ttyd-rs-0.2.0-x86_64-pc-windows-msvc.zip `
-  -PublicKey F:\secure\release-public.pem `
+  -PublicKey .\release\keys\ttyd-rs-release-p256-2026.pem `
   -Verifier 'C:\Program Files\Git\usr\bin\openssl.exe' `
   -Signature F:\tmp\ttyd-rs-signed\ttyd-rs-0.2.0-x86_64-pc-windows-msvc.zip.sig
 ```
@@ -172,21 +171,23 @@ Linux:
 ./scripts/verify-release.sh \
   --release-directory /tmp/ttyd-rs-signed \
   --archive ttyd-rs-0.2.0-x86_64-unknown-linux-gnu.tar.gz \
-  --public-key /secure/release-public.pem \
+  --public-key release/keys/ttyd-rs-release-p256-2026.pem \
   --verifier /usr/bin/openssl \
   --signature /tmp/ttyd-rs-signed/ttyd-rs-0.2.0-x86_64-unknown-linux-gnu.tar.gz.sig
 ```
 
 Missing verifier, key, signature, or malformed metadata is always an error;
-an unsigned release is never silently accepted. The exact production
-algorithm, key custody, rotation, and trust-root distribution decision is
-tracked in [`governance.md`](governance.md#production-signing-decisions-still-required).
+an unsigned release is never silently accepted. The P-256 test uses only
+temporary generated material and does not create a production key. The
+production public key, fingerprint, custody, rotation, revocation, and
+Authenticode requirements are in [`signing.md`](signing.md).
 
 ## Remaining release requirements
 
-These packages are not production-ready until the production signing identity
-and key custody are selected, the protected-main enforcement blocked by the
-current GitHub plan is enabled, scheduled runtime-fuzz findings are reviewed,
-and dependency/license exceptions have a documented process. The exact
-remaining security and compatibility gaps are maintained in
-[`compatibility.md`](compatibility.md).
+These packages are not production-ready until the owner completes the offline
+P-256 key ceremony, the protected-main enforcement blocked by the current
+GitHub plan is enabled, scheduled runtime-fuzz findings are reviewed, and
+dependency/license exceptions have a documented process. Broad public Windows
+distribution additionally requires Microsoft-trusted Authenticode signing and
+timestamping. The exact remaining security and compatibility gaps are
+maintained in [`compatibility.md`](compatibility.md).

@@ -46,7 +46,7 @@ cargo deny fetch
 cargo deny --offline --all-features check
 ```
 
-Release-verifier tests generate a temporary RSA key and detached signature,
+Release-verifier tests generate a temporary P-256 key and detached signature,
 then prove that valid packages pass while missing signatures, missing keys or
 verifiers, manifest/checksum mismatches, and modified archives fail.
 
@@ -197,9 +197,11 @@ or, with GNU tar:
 
 See [`docs/release.md`](docs/release.md) for archive layout, reproducibility,
 checksums, release metadata, signing hooks, and fail-closed OpenSSL detached
-signature verification. See [`docs/governance.md`](docs/governance.md) for the
-branch-protection payload, Dependabot policy, scheduled fuzz operation, and
-the production signing/key-custody decisions that remain. No signing key is
+signature verification. See [`docs/signing.md`](docs/signing.md) for the
+production P-256 algorithm, public-key distribution, offline custody,
+rotation, revocation, and Authenticode requirements. See
+[`docs/governance.md`](docs/governance.md) for the branch-protection payload,
+Dependabot policy, and scheduled fuzz operation. No production signing key is
 created or embedded by this repository.
 
 ## Compatibility and attribution

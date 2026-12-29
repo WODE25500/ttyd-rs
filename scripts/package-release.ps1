@@ -102,6 +102,7 @@ try {
         Copy-Item -LiteralPath (Join-Path $repoRoot 'docs\compatibility.md') -Destination (Join-Path $packageRoot 'docs')
         Copy-Item -LiteralPath (Join-Path $repoRoot 'docs\release.md') -Destination (Join-Path $packageRoot 'docs')
         Copy-Item -LiteralPath (Join-Path $repoRoot 'docs\governance.md') -Destination (Join-Path $packageRoot 'docs')
+        Copy-Item -LiteralPath (Join-Path $repoRoot 'docs\signing.md') -Destination (Join-Path $packageRoot 'docs')
         Copy-Item -LiteralPath (Join-Path $repoRoot 'docs\governance\branch-protection-main.json') -Destination (Join-Path $packageRoot 'docs\governance')
         Copy-Item -LiteralPath (Join-Path $repoRoot 'frontend\LICENSE.ttyd.txt') -Destination (Join-Path $packageRoot 'licenses')
 

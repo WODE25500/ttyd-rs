@@ -122,12 +122,14 @@ gh run list --repo WODE25500/ttyd-rs \
   --workflow runtime-fuzz.yml --limit 5
 ```
 
-## Release signature verification
+## Release signature verification and signing decision
 
-The archive remains externally verifiable without a custom signature format:
-OpenSSL-compatible SHA-256 detached signatures over the immutable archive
-bytes are standard, inspectable, and supported by the tooling already
-available on Windows developers and Linux CI.
+Production signing is fixed as ECDSA P-256 (`prime256v1`) with SHA-256 using
+OpenSSL, an encrypted PKCS#8 private key, an SPKI PEM public key, and a
+detached ASN.1 DER signature over the exact archive. The planned public key
+path is `release/keys/ttyd-rs-release-p256-2026.pem`; the full ceremony,
+custody, distribution, rotation, revocation, and Authenticode decision is in
+[`signing.md`](signing.md).
 
 `scripts/verify-release.ps1` and `scripts/verify-release.sh` fail unless the
 caller supplies:
@@ -150,7 +152,7 @@ Windows:
 .\scripts\verify-release.ps1 `
   -ReleaseDirectory F:\tmp\ttyd-rs-signed `
   -ArchiveName ttyd-rs-0.2.0-x86_64-pc-windows-msvc.zip `
-  -PublicKey F:\secure\release-public.pem `
+  -PublicKey .\release\keys\ttyd-rs-release-p256-2026.pem `
   -Verifier 'C:\Program Files\Git\usr\bin\openssl.exe' `
   -Signature F:\tmp\ttyd-rs-signed\ttyd-rs-0.2.0-x86_64-pc-windows-msvc.zip.sig
 ```
@@ -161,32 +163,29 @@ Linux:
 scripts/verify-release.sh \
   --release-directory /tmp/ttyd-rs-signed \
   --archive ttyd-rs-0.2.0-x86_64-unknown-linux-gnu.tar.gz \
-  --public-key /secure/release-public.pem \
+  --public-key release/keys/ttyd-rs-release-p256-2026.pem \
   --verifier /usr/bin/openssl \
   --signature /tmp/ttyd-rs-signed/ttyd-rs-0.2.0-x86_64-unknown-linux-gnu.tar.gz.sig
 ```
 
-The signature must be produced by the packaging signing hook before metadata
-and checksums are finalized. The repository tests generate temporary RSA test
-keys and signatures, then prove acceptance of a valid package and rejection
-of a missing signature, missing key, missing verifier, manifest mismatch, and
-modified archive. Test keys are deleted with their temporary directory and
-never enter the repository.
+The signature is produced by the owner-controlled offline packaging signing
+hook before metadata and checksums are finalized. The repository tests generate
+temporary P-256 test keys and signatures, then prove acceptance of a valid
+package and rejection of a missing signature, missing key, missing verifier,
+manifest mismatch, and modified archive. Test keys are deleted with their
+temporary directory and never enter the repository.
 
-## Production signing decisions still required
+The owner `WODE25500` is the sole key custodian. The encrypted key is kept on
+two separate offline media, the passphrase is stored separately, and the
+public key plus fingerprint are committed through a reviewed change. No
+GitHub Actions secret or contributor path may sign production releases.
+Encrypted offline PKCS#8 custody is proportional to this project's size and
+avoids a network-exposed signing service.
 
-Before any public artifact release, the owner must choose and document:
-
-1. the release signing algorithm and public-key format (for example
-   RSA-PSS/RSA or ECDSA P-256 using OpenSSL SHA-256) and the pinned verifier
-   version;
-2. private-key custody: hardware token, HSM, cloud KMS, or an isolated
-   offline signer, including backup and two-person release approval;
-3. signer identity, release-blocking access policy, key rotation,
-   revocation/compromise response, and any timestamp/transparency-log
-   requirement;
-4. how the public key and trust root are distributed independently of the
-   release archive.
-
-The local verifier hooks and tests are ready, but they do not choose or
-simulate that production trust decision.
+No production private key has been generated. The remaining human-only
+signing action is to execute the offline P-256 ceremony in
+[`signing.md`](signing.md), protect the ciphertext/passphrase, and commit only
+the public key and fingerprint. Before broad public Windows distribution, the
+owner must also apply Microsoft-trusted Authenticode with an RFC 3161
+timestamp before archive signing; archive signatures alone do not satisfy
+SmartScreen or Windows application-control policy.
