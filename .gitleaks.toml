@@ -1,0 +1,15 @@
+title = "ttyd-rs secret scanning policy"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Documentation examples and deterministic test credentials"
+paths = [
+  '''(^|/)README\.md$''',
+  '''(^|/)THIRD_PARTY_NOTICES\.md$''',
+  '''(^|/)docs/''',
+  '''(^|/)tests/''',
+  '''(^|/)fuzz/''',
+  '''^frontend/index\.html$''',
+]

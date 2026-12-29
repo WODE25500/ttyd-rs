@@ -1,28 +1,32 @@
 use std::future::Future;
+use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::{Context, Result};
 use axum::body::{Body, Bytes};
 use axum::extract::ws::{close_code, CloseCode, CloseFrame, Message, WebSocket, WebSocketUpgrade};
-use axum::extract::{Request, State};
+use axum::extract::{ConnectInfo, Extension, Request, State};
 use axum::http::header::{
     self, CACHE_CONTROL, CONTENT_SECURITY_POLICY, CONTENT_TYPE, LOCATION, REFERRER_POLICY,
-    WWW_AUTHENTICATE,
+    RETRY_AFTER, WWW_AUTHENTICATE,
 };
-use axum::http::{HeaderMap, HeaderValue, StatusCode, Uri};
+use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{any, get};
 use axum::Router;
-use tokio::net::TcpListener;
+use axum_server::tls_rustls::RustlsConfig;
 use tokio::sync::{oneshot, Semaphore};
 
+use crate::access::{validate_proxy_identity, AuthenticatedIdentity, HostPolicy, ValidatedHost};
+use crate::auth::AuthMode;
 use crate::config::ServerConfig;
 use crate::protocol::{
     encode_frame, parse_client_message, parse_start_message, preferences_frame,
     terminal_title_frame, ClientMessage, ProtocolError, StartSession, MAX_WS_MESSAGE_BYTES,
 };
+use crate::rate_limit::{AuthenticationAttempt, RateKey, RateLimiter};
 use crate::terminal::{ExitSummary, TerminalControl, TerminalSession, TerminalSpec};
 
 const MAX_CONCURRENT_SESSIONS: usize = 64;
@@ -35,23 +39,98 @@ const CONPTY_CURSOR_REPORT: &[u8] = b"\x1b[1;1R";
 struct AppState {
     config: Arc<ServerConfig>,
     sessions: Arc<Semaphore>,
+    host_policy: Arc<HostPolicy>,
+    rate_limiter: Arc<RateLimiter>,
 }
 
-pub async fn serve<F>(listener: TcpListener, config: ServerConfig, shutdown: F) -> Result<()>
-where
-    F: Future<Output = ()> + Send + 'static,
-{
-    let app = build_router(config);
-    axum::serve(listener, app)
+pub struct BoundServer {
+    listener: std::net::TcpListener,
+    config: ServerConfig,
+    tls: Option<RustlsConfig>,
+}
+
+impl BoundServer {
+    pub fn local_addr(&self) -> Result<SocketAddr> {
+        self.listener
+            .local_addr()
+            .context("failed to read listener address")
+    }
+
+    pub fn config(&self) -> &ServerConfig {
+        &self.config
+    }
+
+    pub async fn serve<F>(self, shutdown: F) -> Result<()>
+    where
+        F: Future<Output = ()> + Send + 'static,
+    {
+        let app = build_router(self.config)?;
+        if let Some(tls) = self.tls {
+            let server = axum_server::from_tcp_rustls(self.listener, tls)
+                .context("failed to initialize TLS listener")?;
+            let handle: axum_server::Handle<SocketAddr> = axum_server::Handle::new();
+            let shutdown_handle = handle.clone();
+            let shutdown_task = tokio::spawn(async move {
+                shutdown.await;
+                shutdown_handle.graceful_shutdown(Some(Duration::from_secs(10)));
+            });
+            let result = server
+                .handle(handle)
+                .serve(app.into_make_service_with_connect_info::<SocketAddr>())
+                .await;
+            if !shutdown_task.is_finished() {
+                shutdown_task.abort();
+            }
+            let _ = shutdown_task.await;
+            return result.context("HTTPS server failed");
+        }
+
+        let listener = tokio::net::TcpListener::from_std(self.listener)
+            .context("failed to initialize plaintext listener")?;
+        axum::serve(
+            listener,
+            app.into_make_service_with_connect_info::<SocketAddr>(),
+        )
         .with_graceful_shutdown(shutdown)
         .await
         .context("HTTP server failed")
+    }
 }
 
-pub fn build_router(config: ServerConfig) -> Router {
+pub async fn bind(config: ServerConfig) -> Result<BoundServer> {
+    config.validate()?;
+    let tls = if let Some(tls) = &config.tls {
+        Some(
+            RustlsConfig::from_pem_file(&tls.cert_path, &tls.key_path)
+                .await
+                .context("failed to load or validate TLS certificate/key")?,
+        )
+    } else {
+        None
+    };
+
+    let listener = std::net::TcpListener::bind(SocketAddr::new(config.listen_ip, config.port))
+        .context("failed to bind the listener")?;
+    listener
+        .set_nonblocking(true)
+        .context("failed to configure the listener")?;
+    Ok(BoundServer {
+        listener,
+        config,
+        tls,
+    })
+}
+
+pub fn build_router(config: ServerConfig) -> Result<Router> {
+    config.validate()?;
+    let host_policy = HostPolicy::new(config.listen_ip, config.allowed_hosts.clone())
+        .context("failed to construct Host policy")?;
+    let rate_limit = config.rate_limit.clone();
     let state = Arc::new(AppState {
         config: Arc::new(config),
         sessions: Arc::new(Semaphore::new(MAX_CONCURRENT_SESSIONS)),
+        host_policy: Arc::new(host_policy),
+        rate_limiter: Arc::new(RateLimiter::new(rate_limit)),
     });
 
     let index_path = state.config.index_path();
@@ -67,39 +146,124 @@ pub fn build_router(config: ServerConfig) -> Router {
         router = router.route(&state.config.base_path, get(base_path_redirect));
     }
 
-    router
+    Ok(router
         .fallback(not_found)
         .layer(middleware::from_fn_with_state(
             state.clone(),
             security_boundary,
         ))
-        .with_state(state)
+        .with_state(state))
 }
 
 async fn security_boundary(
     State(state): State<Arc<AppState>>,
-    request: Request,
+    mut request: Request,
     next: Next,
 ) -> Response {
-    let authorized = state.config.credential.as_ref().is_none_or(|credential| {
-        request
-            .headers()
-            .get(header::AUTHORIZATION)
-            .and_then(|value| value.to_str().ok())
-            .is_some_and(|value| credential.authenticates(value))
-    });
-
-    let mut response = if authorized {
-        next.run(request).await
-    } else {
-        let mut response = StatusCode::UNAUTHORIZED.into_response();
-        response.headers_mut().insert(
-            WWW_AUTHENTICATE,
-            HeaderValue::from_static("Basic realm=\"ttyd\""),
-        );
-        response
+    let validated_host = match state.host_policy.validate_request(
+        request.headers(),
+        request.uri(),
+        request.version(),
+    ) {
+        Ok(host) => host,
+        Err(_) => return finish_response(StatusCode::FORBIDDEN.into_response()),
     };
 
+    let identity = if matches!(&state.config.auth, AuthMode::None) {
+        AuthenticatedIdentity { user: None }
+    } else {
+        let Some(peer) = request
+            .extensions()
+            .get::<ConnectInfo<SocketAddr>>()
+            .map(|connect_info| connect_info.0)
+        else {
+            return finish_response(StatusCode::INTERNAL_SERVER_ERROR.into_response());
+        };
+        let key = RateKey::from_ip(peer.ip());
+        let attempt = state.rate_limiter.evaluate(key, || {
+            authenticate_request(&state.config.auth, request.headers(), peer)
+        });
+        match attempt {
+            AuthenticationAttempt::Authenticated(identity) => identity,
+            AuthenticationAttempt::Rejected => {
+                return finish_response(authentication_rejection(&state.config.auth));
+            }
+            AuthenticationAttempt::Throttled(retry_after) => {
+                return finish_response(throttled_response(retry_after));
+            }
+        }
+    };
+
+    request.extensions_mut().insert(validated_host);
+    request.extensions_mut().insert(identity);
+    finish_response(next.run(request).await)
+}
+
+fn authenticate_request(
+    auth: &AuthMode,
+    headers: &HeaderMap,
+    peer: SocketAddr,
+) -> Option<AuthenticatedIdentity> {
+    match auth {
+        AuthMode::None => Some(AuthenticatedIdentity { user: None }),
+        AuthMode::Basic(credential) => {
+            let authorization =
+                crate::access::single_header_value(headers, &header::AUTHORIZATION)?
+                    .to_str()
+                    .ok()?;
+            credential
+                .authenticates(authorization)
+                .then_some(AuthenticatedIdentity { user: None })
+        }
+        AuthMode::TrustedProxy(config) => {
+            let peer_ip = peer.ip().to_canonical();
+            if !config
+                .trusted_proxies()
+                .iter()
+                .any(|network| network.contains(&peer_ip))
+            {
+                return None;
+            }
+            validate_proxy_identity(headers, config.header_name())
+                .ok()
+                .map(|user| AuthenticatedIdentity { user: Some(user) })
+        }
+    }
+}
+
+fn authentication_rejection(auth: &AuthMode) -> Response {
+    match auth {
+        AuthMode::Basic(_) => {
+            let mut response = StatusCode::UNAUTHORIZED.into_response();
+            response.headers_mut().insert(
+                WWW_AUTHENTICATE,
+                HeaderValue::from_static("Basic realm=\"ttyd\""),
+            );
+            response
+        }
+        AuthMode::TrustedProxy(_) => StatusCode::FORBIDDEN.into_response(),
+        AuthMode::None => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
+}
+
+fn throttled_response(retry_after: Duration) -> Response {
+    let seconds = {
+        let whole_seconds = retry_after.as_secs();
+        let rounded = if retry_after.subsec_nanos() == 0 {
+            whole_seconds
+        } else {
+            whole_seconds.saturating_add(1)
+        };
+        rounded.max(1)
+    };
+    let mut response = StatusCode::TOO_MANY_REQUESTS.into_response();
+    if let Ok(value) = HeaderValue::from_str(&seconds.to_string()) {
+        response.headers_mut().insert(RETRY_AFTER, value);
+    }
+    response
+}
+
+fn finish_response(mut response: Response) -> Response {
     let headers = response.headers_mut();
     headers.insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
     headers.insert(
@@ -131,8 +295,8 @@ async fn index_page() -> Response {
 async fn token_endpoint(State(state): State<Arc<AppState>>) -> Response {
     let token = state
         .config
-        .credential
-        .as_ref()
+        .auth
+        .basic_credential()
         .map_or("", |credential| credential.token());
     let body = serde_json::json!({ "token": token }).to_string();
     let mut response = Response::new(Body::from(body));
@@ -158,6 +322,8 @@ async fn not_found() -> Response {
 
 async fn websocket_endpoint(
     State(state): State<Arc<AppState>>,
+    Extension(validated_host): Extension<ValidatedHost>,
+    Extension(identity): Extension<AuthenticatedIdentity>,
     headers: HeaderMap,
     upgrade: WebSocketUpgrade,
 ) -> Response {
@@ -167,7 +333,11 @@ async fn websocket_endpoint(
     if !has_tty_protocol {
         return StatusCode::BAD_REQUEST.into_response();
     }
-    if !origin_matches_host(&headers) {
+    if state
+        .host_policy
+        .validate_origin(&headers, &validated_host)
+        .is_err()
+    {
         return StatusCode::FORBIDDEN.into_response();
     }
 
@@ -179,15 +349,17 @@ async fn websocket_endpoint(
         .max_message_size(MAX_WS_MESSAGE_BYTES)
         .max_frame_size(MAX_WS_MESSAGE_BYTES)
         .protocols(["tty"])
-        .on_upgrade(move |socket| handle_websocket(socket, state, permit))
+        .on_upgrade(move |socket| handle_websocket(socket, state, permit, identity))
 }
 
 async fn handle_websocket(
     mut socket: WebSocket,
     state: Arc<AppState>,
     _permit: tokio::sync::OwnedSemaphorePermit,
+    identity: AuthenticatedIdentity,
 ) {
-    let start = match receive_start_message(&mut socket, state.config.credential.as_ref()).await {
+    let start = match receive_start_message(&mut socket, state.config.auth.basic_credential()).await
+    {
         Ok(start) => start,
         Err((code, reason)) => {
             send_close(&mut socket, code, reason).await;
@@ -200,6 +372,7 @@ async fn handle_websocket(
         cwd: state.config.cwd.clone(),
         terminal_type: state.config.terminal_type.clone(),
         size: start.dimensions.as_pty_size(),
+        user: identity.user,
     };
     let terminal = match TerminalSession::start(terminal_spec) {
         Ok(terminal) => terminal,
@@ -517,50 +690,6 @@ async fn send_close(socket: &mut WebSocket, code: CloseCode, reason: String) {
 
 async fn send_close_frame(socket: &mut WebSocket, close: CloseFrame) {
     let _ = socket.send(Message::Close(Some(close))).await;
-}
-
-fn origin_matches_host(headers: &HeaderMap) -> bool {
-    let Some(origin) = headers
-        .get(header::ORIGIN)
-        .and_then(|value| value.to_str().ok())
-    else {
-        return false;
-    };
-    let Some(host) = headers
-        .get(header::HOST)
-        .and_then(|value| value.to_str().ok())
-    else {
-        return false;
-    };
-    let Ok(uri) = origin.parse::<Uri>() else {
-        return false;
-    };
-    let Some(scheme) = uri.scheme_str() else {
-        return false;
-    };
-    if !matches!(scheme, "http" | "https") {
-        return false;
-    }
-    if uri
-        .path_and_query()
-        .is_some_and(|path| path.as_str() != "/")
-    {
-        return false;
-    }
-    let Some(origin_authority) = uri.authority().map(|authority| authority.as_str()) else {
-        return false;
-    };
-
-    strip_default_port(origin_authority, scheme)
-        .eq_ignore_ascii_case(strip_default_port(host, scheme))
-}
-
-fn strip_default_port<'a>(authority: &'a str, scheme: &str) -> &'a str {
-    match (scheme, authority.rsplit_once(':')) {
-        ("http", Some((host, "80"))) => host,
-        ("https", Some((host, "443"))) => host,
-        _ => authority,
-    }
 }
 
 #[derive(Default)]

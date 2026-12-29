@@ -2,7 +2,10 @@ use std::fmt;
 
 use anyhow::{bail, Result};
 use base64::{engine::general_purpose::STANDARD, Engine as _};
+use ipnet::IpNet;
 use subtle::ConstantTimeEq;
+
+use axum::http::HeaderName;
 
 const MAX_CREDENTIAL_BYTES: usize = 512;
 const MAX_BASE_PATH_BYTES: usize = 128;
@@ -46,6 +49,100 @@ impl Credential {
 
     pub fn token_matches(&self, candidate: &str) -> bool {
         constant_time_eq(candidate.as_bytes(), self.token.as_bytes())
+    }
+}
+
+#[derive(Clone)]
+pub struct TrustedProxyConfig {
+    header_name: HeaderName,
+    trusted_proxies: Vec<IpNet>,
+}
+
+impl TrustedProxyConfig {
+    pub fn new(header_name: HeaderName, trusted_proxies: Vec<IpNet>) -> Result<Self> {
+        if trusted_proxies.is_empty() {
+            bail!("trusted proxy authentication requires at least one proxy CIDR");
+        }
+        if header_name.as_str().len() > 64 {
+            bail!("proxy identity header name exceeds 64 bytes");
+        }
+        if is_reserved_proxy_identity_header(&header_name) {
+            bail!("proxy identity header name is reserved for transport or proxy routing");
+        }
+        Ok(Self {
+            header_name,
+            trusted_proxies,
+        })
+    }
+
+    pub fn header_name(&self) -> &HeaderName {
+        &self.header_name
+    }
+
+    pub fn trusted_proxies(&self) -> &[IpNet] {
+        &self.trusted_proxies
+    }
+}
+
+impl fmt::Debug for TrustedProxyConfig {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("TrustedProxyConfig")
+            .field("header_name", &self.header_name)
+            .field("trusted_proxies", &self.trusted_proxies)
+            .finish()
+    }
+}
+
+fn is_reserved_proxy_identity_header(header: &HeaderName) -> bool {
+    matches!(
+        header.as_str(),
+        "authorization"
+            | "connection"
+            | "content-length"
+            | "cookie"
+            | "forwarded"
+            | "host"
+            | "origin"
+            | "set-cookie"
+            | "transfer-encoding"
+            | "upgrade"
+            | "x-forwarded-for"
+            | "x-forwarded-host"
+            | "x-forwarded-proto"
+            | "x-real-ip"
+    )
+}
+
+#[derive(Clone)]
+pub enum AuthMode {
+    None,
+    Basic(Credential),
+    TrustedProxy(TrustedProxyConfig),
+}
+
+impl AuthMode {
+    pub fn is_configured(&self) -> bool {
+        !matches!(self, Self::None)
+    }
+
+    pub fn basic_credential(&self) -> Option<&Credential> {
+        match self {
+            Self::Basic(credential) => Some(credential),
+            Self::None | Self::TrustedProxy(_) => None,
+        }
+    }
+}
+
+impl fmt::Debug for AuthMode {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::None => formatter.write_str("None"),
+            Self::Basic(credential) => formatter.debug_tuple("Basic").field(credential).finish(),
+            Self::TrustedProxy(config) => {
+                formatter.debug_tuple("TrustedProxy").field(config).finish()
+            }
+        }
     }
 }
 

@@ -18,6 +18,7 @@ pub struct TerminalSpec {
     pub cwd: Option<PathBuf>,
     pub terminal_type: String,
     pub size: PtySize,
+    pub user: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -81,6 +82,9 @@ impl TerminalSession {
             command.cwd(cwd);
         }
         command.env("TERM", spec.terminal_type);
+        if let Some(user) = spec.user {
+            command.env("TTYD_USER", user);
+        }
 
         let mut child = slave
             .spawn_command(command)

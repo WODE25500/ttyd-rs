@@ -1,245 +1,350 @@
 # ttyd compatibility and security report
 
-Inspection date: 2026-12-30
+Report date: 2026-12-30
+
+Implementation milestone: `ttyd-rs 0.2.0`
 
 Upstream baseline: `tsl0922/ttyd`
 commit `2922cb89f518bae4d0fcf4d757a7419638fc71fc`
-(2026-08-12). The upstream repository was cloned into a temporary directory
-outside this deliverable and inspected without source modification. Relevant
-files were `src/server.c`, `src/http.c`, `src/protocol.c`, `src/pty.c`,
-`README.md`, `man/ttyd.man.md`, and the frontend terminal implementation.
+(2026-08-12).
 
-## CLI compatibility
+The upstream repository was inspected from a temporary checkout outside this
+deliverable. Relevant files included `src/server.c`, `src/http.c`,
+`src/protocol.c`, `src/pty.c`, `README.md`, `man/ttyd.man.md`, and the browser
+terminal implementation.
 
-### Implemented flags and behavior
+## Release status
 
-| Upstream flag | Prototype behavior |
+This is a locally hardened, tested, and packageable prototype, not a
+public-release-complete product. The implemented boundaries are enforced in
+code and covered by tests. Remaining release risks are listed at the end and
+must not be described as complete.
+
+## CLI compatibility matrix
+
+### Upstream-compatible options implemented
+
+| Upstream option | Prototype behavior |
 | --- | --- |
-| `-p, --port` | Same meaning. Default `7681`; `0` selects an ephemeral port. Values must fit `u16`. |
-| `-i, --interface` | Binds an explicit IPv4 or IPv6 address. Default `127.0.0.1`. Interface names and Unix-domain socket paths are not supported. |
-| `-c, --credential USER:PASSWORD` | Same Basic-auth intent. Requires a non-empty user name and a colon; maximum raw length is 512 bytes. |
-| `-W, --writable` | Same meaning. Read-only is the default. |
-| `-w, --cwd` | Sets the child working directory and validates that it is an existing directory. |
-| `-T, --terminal-type` | Sets `TERM` in the child environment. Default `xterm-256color`; 1-64 safe ASCII bytes. |
-| `-b, --base-path` | Same route prefix at or below 128 bytes, with trailing slashes normalized away. |
-| `-O, --check-origin` | Accepted for CLI compatibility, but same-origin checking is always enabled in this prototype. |
-| `-v, --version` | Prints `ttyd-rs` package version. |
-| `-h, --help` | Prints the supported subset. |
-| trailing `<command> [args...]` | Required. Arguments are passed directly to the child without shell-string concatenation. |
-
-Additional prototype policies:
-
-- A non-loopback `--interface` is rejected unless credentials are configured.
-- At most 128 command arguments and 128 KiB of command data are accepted.
-- There is a fixed limit of 64 concurrent WebSocket terminal sessions.
-- Upstream `-O` defaults to off; this prototype always enforces same-origin.
+| `-p, --port` | Default `7681`; `0` selects an ephemeral port; values fit `u16`. |
+| `-i, --interface` | Binds an explicit IPv4 or IPv6 address. Default `127.0.0.1`. Interface names and Unix socket paths remain unsupported. |
+| `-c, --credential USER:PASSWORD` | HTTP Basic auth. Requires a non-empty user and colon; maximum raw length is 512 bytes. |
+| `-H, --auth-header HEADER` | Proxy identity auth. Requires at least one `--trusted-proxy` CIDR and cannot be combined with `--credential`. |
+| `-S, --ssl` | Enables native TLS for HTTPS and WSS. Requires both `-C` and `-K`. |
+| `-C, --ssl-cert PATH` | PEM certificate chain. Invalid/incomplete configuration fails closed. |
+| `-K, --ssl-key PATH` | PEM private key. Invalid/incomplete configuration fails closed. |
+| `-W, --writable` | Allows browser input writes. Read-only is the default. |
+| `-w, --cwd` | Sets and validates the child working directory. |
+| `-T, --terminal-type` | Sets `TERM`; default `xterm-256color`, 1-64 safe ASCII bytes. |
+| `-b, --base-path` | Normalized route prefix, maximum 128 bytes. |
+| `-O, --check-origin` | Accepted for compatibility, but same-origin protection is always enforced and cannot be disabled. |
+| `-v, --version`, `-h, --help` | Version/help output. |
+| trailing command and arguments | Required argv vector; no shell-string concatenation. |
 
 ### Upstream options not implemented
 
-The following current-upstream options are rejected by this prototype:
+The following current-upstream options are rejected:
 
-- `-U, --socket-owner`: Unix-domain socket ownership
-- `-H, --auth-header`: reverse-proxy-supplied authentication
-- `-u, --uid`, `-g, --gid`: privilege and group changes
-- `-s, --signal`: configurable disconnect signal
-- `-a, --url-arg`: command arguments from the browser URL
-- `-t, --client-option`: frontend preference injection
-- `-m, --max-clients`: configurable client limit (replaced by a fixed cap)
-- `-o, --once`, `-q, --exit-no-conn`: lifecycle modes
-- `-B, --browser`: automatic browser launch
-- `-I, --index`: custom HTML file
-- `-P, --ping-interval`: configurable WebSocket ping policy
-- `-f, --srv-buf-size`: HTTP buffer tuning
-- `-6, --ipv6`: the prototype accepts explicit IPv6 addresses through `-i`
-  instead
-- `-S, --ssl`, `-C, --ssl-cert`, `-K, --ssl-key`, `-A, --ssl-ca`: TLS and
-  client certificates
-- `-d, --debug`: upstream log-level control
+- `-U, --socket-owner`
+- `-u, --uid`, `-g, --gid`
+- `-s, --signal`
+- `-a, --url-arg`
+- `-t, --client-option`
+- `-m, --max-clients` (the prototype has a fixed 64-session cap)
+- `-o, --once`, `-q, --exit-no-conn`
+- `-B, --browser`
+- `-I, --index`
+- `-P, --ping-interval`
+- `-f, --srv-buf-size`
+- `-6, --ipv6` (explicit IPv6 addresses work through `-i`)
+- `-A, --ssl-ca` and client-certificate verification
+- `-d, --debug`
 
-Unix-domain sockets are also not implemented. Reverse-proxy authentication
-headers and all proxy trust decisions are intentionally absent.
+Unix-domain sockets, privilege dropping, client certificate authentication,
+custom index files, URL arguments, and frontend client preferences remain
+unavailable.
 
-## Upstream protocol inspected
+### Hardening-specific options
 
-The current upstream endpoint layout is:
+| Option | Behavior |
+| --- | --- |
+| `--trusted-proxy CIDR` | Repeatable direct-peer allowlist for `-H`. Required with `-H`; forbidden without it. IPv4 and IPv6 CIDRs are accepted. |
+| `--allowed-host HOST` | Repeatable DNS name or IP literal allowed in Host. Required for public DNS Hosts on a bounded listener. |
+| `--auth-failure-limit N` | Failed attempts allowed in the window; default 10, range 1-1000. |
+| `--auth-failure-window-seconds N` | Accounting window; default 60, range 1-3600. |
+| `--auth-rate-limit-max-entries N` | Memory bound; default 4096, range 64-1,000,000. |
+| `--disable-auth-rate-limit` | Explicitly disables failure throttling; rejected on non-loopback listeners. |
+
+Additional policies:
+
+- A non-loopback bind requires Basic or trusted-proxy authentication.
+- A fixed maximum of 64 concurrent WebSocket terminal sessions remains.
+- Host and Origin validation is unconditional.
+- Authentication inputs are bounded at the boundary.
+
+## TLS and secure WebSocket support
+
+TLS uses `axum-server` with rustls and the ring crypto provider. Enabling TLS
+requires all of `--ssl`, `--ssl-cert`, and `--ssl-key`. Supplying only one path,
+supplying paths without `--ssl`, an unreadable/non-file path, malformed PEM,
+or an invalid certificate/key pair fails before the listener is reported
+ready. Plaintext behavior is unchanged when TLS is off.
+
+The TLS listener serves HTTPS and WSS with rustls safe default protocol
+versions (TLS 1.2 and TLS 1.3 through the selected provider) and accepts
+WebSocket upgrades. It does not fall back to cleartext HTTP on the TLS socket.
+
+Certificate hot reload is not implemented. Operators replace certificate
+material and restart. This avoids an incomplete signal/reload control path
+whose failure mode could retain stale credentials. Client certificates,
+custom CA policy, OCSP/CRL controls, and HSTS are not implemented.
+Encrypted PEM private keys are not enabled; operators must protect an
+unencrypted private-key file with host permissions or a secret-injection
+temporary mount.
+
+`X-Forwarded-Proto`, `Forwarded`, and other proxy TLS claims are never treated
+as proof that transport security exists. A plaintext backend can remain behind
+a trusted TLS-terminating proxy; the operator owns that trust boundary.
+
+## Trusted-proxy authentication
+
+Forwarded identity is disabled by default. A request containing
+`X-Forwarded-User`, `X-Auth-Request-User`, or any other identity header has no
+authentication effect unless that exact header is configured with `-H` and
+the direct TCP peer is inside a configured `--trusted-proxy` CIDR.
+
+Exactly one header name is accepted per process. Reserved transport/routing
+headers are rejected as configuration: `Authorization`, `Connection`,
+`Content-Length`, `Cookie`, `Forwarded`, `Host`, `Origin`, `Set-Cookie`,
+`Transfer-Encoding`, `Upgrade`, `X-Forwarded-For`, `X-Forwarded-Host`,
+`X-Forwarded-Proto`, and `X-Real-IP`.
+
+Validation rules for the selected identity header:
+
+- exactly one header occurrence;
+- non-empty, no folded value, no comma, no whitespace;
+- 1-128 ASCII bytes;
+- only ASCII letters, digits, `.`, `_`, `@`, and `-`;
+- the value is preserved case-sensitively and exported as `TTYD_USER`.
+
+Repeated headers are not joined into a trusted identity. Because the server
+uses the direct TCP peer address, a client cannot become trusted merely by
+sending a proxy-related header. Proxy authentication failures return 403, not
+a misleading browser Basic challenge.
+
+Required reverse-proxy deployment:
+
+1. Authenticate the browser at the proxy.
+2. Strip any client-supplied copy of the configured identity header.
+3. Set exactly one normalized identity header.
+4. Connect from the configured source address/CIDR.
+5. Preserve the public Host and connect the browser Origin unchanged.
+6. Terminate verified TLS/WSS or protect the private proxy-to-backend hop.
+7. Add per-client proxy limits if a single proxy IP is shared by many users.
+
+## Authentication-failure rate limiting
+
+Authentication failures are tracked atomically with the authentication check
+under a short in-memory mutex. The key is:
+
+- exact IPv4 address;
+- IPv6 /64 prefix;
+- IPv4-mapped IPv6 normalized to its IPv4 address.
+
+The limiter never grows past `--auth-rate-limit-max-entries`. Expired entries
+are removed during periodic cleanup and before admitting a new source at
+capacity. When storage remains full, a new source fails closed with throttling
+until the window permits cleanup rather than evicting or growing without
+bound.
+
+Failed Basic or proxy authentication increments the source counter. The
+request that reaches the configured maximum still receives 401/403; the next
+request inside the window receives HTTP 429 with a positive `Retry-After`.
+A successful authentication clears the source counter. A throttled source
+cannot bypass the window by presenting the correct credential until the
+window expires.
+
+Clock behavior is injectable and unit tested for success reset, expiry,
+capacity, IPv4, IPv6 prefix grouping, and mapped addresses. Disabling the
+limiter requires `--disable-auth-rate-limit` and is rejected for
+non-loopback binds.
+
+When trusted-proxy auth is used, the failure source is the direct peer (the
+proxy IP). A production proxy should enforce per-end-user throttling before
+the backend because the backend deliberately does not trust
+`X-Forwarded-For`.
+
+## Host and browser-Origin protection
+
+Host validation runs before authentication and route dispatch. It requires
+one syntactically valid Host header, rejects userinfo, commas, malformed
+ports, and non-canonical DNS syntax, and canonicalizes IP literals.
+
+Allowed Host defaults:
+
+- loopback listener: loopback IP literals and `localhost`;
+- explicit non-loopback IP listener: that exact IP;
+- unspecified listener: IP-literal Hosts only;
+- `--allowed-host`: explicitly named DNS or IP Hosts, including public
+  reverse-proxy names.
+
+This blocks DNS-rebinding Hosts such as `attacker.example` from reaching the
+page or socket merely by resolving the DNS name to the server address.
+
+WebSocket upgrade validation requires:
+
+- a `tty` subprotocol;
+- one Origin header;
+- `http` or `https` Origin scheme;
+- no Origin path/query beyond an optional `/`;
+- exact canonical Origin-host equality with the validated Host;
+- exact effective-port equality.
+
+For HTTP/2, an absent Host header may use the request `:authority`, but if both
+are present they must canonicalize to the same authority.
+
+`null`, comma-concatenated, duplicated, cross-host, and cross-port Origins are
+rejected. IPv6 spellings are canonicalized before comparison. An HTTPS public
+Origin with a preserved Host works behind a TLS-terminating proxy without
+trusting `X-Forwarded-Proto`. Changing Host to a backend name while leaving
+the public Origin unchanged correctly fails.
+
+Loopback direct access, explicit interface IP access, and reverse-proxy
+deployment with `--allowed-host` are covered by integration or policy tests.
+
+## Protocol compatibility
+
+The upstream endpoint layout remains:
 
 - index: `<base>/`
-- auth token: `<base>/token`
+- token: `<base>/token`
 - WebSocket: `<base>/ws`
 - redirect: `<base>` to `<base>/`
 
-When credentials are configured, upstream challenges HTTP requests with
-`Basic realm="ttyd"` and exposes the Base64-encoded credential at `/token` to
-an authenticated caller. The browser uses that value as `AuthToken` in its
-first WebSocket JSON message. The WebSocket negotiates the `tty` subprotocol.
+The browser negotiates `tty`. Its binary command-byte protocol is preserved:
 
-The browser sends binary frames whose first byte is:
+- client `0`: input
+- client `1`: resize JSON
+- client `2`: pause
+- client `3`: resume
+- server `0`: output
+- server `1`: title
+- server `2`: preferences JSON
 
-- `0` (`'0'`): terminal input bytes
-- `1` (`'1'`): UTF-8 JSON resize object `{"columns":N,"rows":N}`
-- `2` (`'2'`): pause PTY reads
-- `3` (`'3'`): resume PTY reads
-
-Before those frames, the browser sends a binary or text JSON object such as:
+The initial upstream-compatible session JSON is:
 
 ```json
 {"AuthToken":"YWxpY2U6c2VjcmV0","columns":80,"rows":24}
 ```
 
-Server binary frames begin with:
+With Basic auth configured, both the HTTP/WebSocket upgrade credential and
+the matching start token are required. With trusted-proxy auth, the token
+endpoint returns an empty token and the start message needs no `AuthToken`,
+matching the browser's upstream flow while proxy authentication protects the
+upgrade.
 
-- `0`: PTY output bytes
-- `1`: window title
-- `2`: frontend preferences JSON
+The prototype sends title `ttyd-rs` and preferences `{}`. Each WebSocket owns
+one child PTY/ConPTY. Command arguments, working directory, inherited
+environment, `TERM`, and proxy `TTYD_USER` are passed without shell-string
+concatenation.
 
-### Prototype compatibility subset and differences
+Limits and close behavior:
 
-- Routes, Basic challenge realm, `/token` JSON shape, `tty` subprotocol, and
-  command-byte meanings match upstream.
-- The browser's first start message is accepted as binary (as sent by the
-  upstream browser) or text (for easier non-browser clients).
-- Missing `columns`/`rows` default to 80x24, as upstream does. Dimensions must
-  be in 1..=1000 and JSON objects reject unknown fields.
-- The prototype sends title `ttyd-rs` and preferences `{}`. It does not inject
-  upstream `-t` preferences.
-- The prototype implements upstream pause/resume flow-control commands.
-- Each WebSocket creates its own PTY/ConPTY command, matching upstream's
-  per-connection process model.
-- The child inherits the parent environment through `portable-pty`, then
-  receives the configured `TERM`. Command arguments are passed as an argv
-  vector.
-- WebSocket frames and messages are limited to 64 KiB. Input payloads are
-  limited to 32 KiB, resize payloads to 1 KiB, and a drain window of 250 ms is
-  allowed after process exit so final output can flush.
-- Success closes with WebSocket code `1000`. Non-zero exit or signal closes
-  with standards-compliant `1011` and a reason containing the status or
-  signal. Upstream currently maps non-zero exits to reserved code `1006`;
-  the prototype deliberately does not emit reserved code `1006`.
-- Authentication failure in the start JSON closes with `1008`, malformed
-  frames with `1002`, oversized data with `1009`, and saturated input
-  backpressure with `1013`.
-- If credentials are configured, the WebSocket handshake requires Basic auth
-  and the first start message must repeat the matching `AuthToken`, preserving
-  both upstream checks rather than treating either as sufficient alone.
-- Same-origin validation is mandatory. A missing/mismatched `Origin` or
-  `Host` returns HTTP 403. A missing `tty` subprotocol returns HTTP 400.
-- Read-only mode discards all browser input frames. For ConPTY initialization
-  the server itself answers its `ESC[6n` cursor query with `ESC[1;1R`; this
-  prevents a read-only Windows terminal from hanging without accepting client
-  input.
+- 64 KiB WebSocket frame/message maximum
+- 32 KiB input payload maximum
+- 1 KiB resize JSON maximum
+- terminal dimensions 1-1000
+- unknown fields/commands/text frames after startup rejected
+- success closes with 1000
+- non-zero exit/signal closes with 1011 and a status/signal reason
+- auth failure 1008, protocol failure 1002, oversized failure 1009, input
+  backpressure 1013
+
+Upstream currently maps some failures to reserved code 1006; this prototype
+does not emit reserved codes.
+
+Read-only sessions discard browser input. ConPTY's internal cursor-position
+query is answered by the server in read-only mode so terminal initialization
+does not depend on accepting client input.
 
 ## Platform support
 
-Terminal creation and resize use `portable-pty 0.9.0`, the runtime abstraction
-used by WezTerm:
+- Windows 10 1809 or later: real ConPTY through `portable-pty 0.9.0`
+- Unix: real kernel PTY path selected through the same crate and process-group
+  shutdown logic
+- Linux: full crate compile check and CI runtime job definition
+- macOS: CI compile-only job
 
-- Unix: `UnixPtySystem`, a real kernel pseudo-terminal, with
-  `TIOCSWINSZ`-style resizing through the crate.
-- Windows: `ConPtySystem`, using ConPTY and `ResizePseudoConsole` through the
-  crate. Windows 10 version 1809 or later is required.
+The current local execution host is Windows. Unix runtime and macOS runtime
+smoke tests are CI design requirements, not claims of local execution.
 
-The Rust control plane, HTTP/WebSocket tests, and ConPTY process tests were
-executed on this Windows host. The complete crate also passed
-`cargo check --target x86_64-unknown-linux-gnu`, exercising the Unix code
-selected by `cfg(unix)`, but this milestone did not run tests on a Unix host.
-Public release should add a Windows/Linux/macOS runtime CI matrix before
-claiming production support.
+## Upstream security history inspected
 
-## Security review
+- `CVE-2021-34182` (NVD CWE-276, CVSS 3.1 9.8) describes arbitrary code
+  execution through ttyd 1.6.3 default configuration exposure. Upstream fixed
+  the default network exposure in commit `3920608` by binding loopback.
+- GitHub's repository advisory API returned no published repository
+  advisories on the inspection date; NVD returned the CVE above.
+- WebSocket authentication history includes `9174d61`, `1e5c524`, and
+  `f67feeb`; HTTP Basic parsing changed in `8a75364`.
+- Upstream TLS cleanup in `8b6b71e` disables obsolete protocols. The Rust
+  implementation uses rustls safe defaults.
+- Memory-lifetime fixes include `d7db637`, `6cfd9b2`, `efefd56`, `69b63fc`,
+  and `4ca49a1`. Rust ownership, bounded channels, RAII drops, and joined
+  helper threads replace those manual C lifetime paths.
+- `e2819f2` replaced unsafe `sprintf` formatting with bounded formatting.
 
-### Upstream history and findings
+Current upstream source was also observed to use ordinary string comparison
+for auth tokens, print the configured credential at notice level, and log a
+rejected token. This prototype uses constant-time comparison, redacted Debug
+output, and never logs credentials, identity headers, or terminal contents.
 
-- `CVE-2021-34182` (NVD, CWE-276, CVSS 3.1 9.8) states that ttyd 1.6.3 could
-  allow arbitrary code execution through default configuration permissions.
-  The linked upstream issue is “Unauthorized remote command execution.”
-  Upstream fixed the default exposure in commit `3920608` by binding
-  `127.0.0.1` instead of all interfaces.
-- GitHub's repository security-advisory API returned no published repository
-  advisories on the inspection date; the NVD query returned the CVE above.
-- Early authentication history includes commit `9174d61` (WebSocket auth),
-  `8a75364` (HTTP Basic parsing), `1e5c524` (enforce Basic auth on the
-  WebSocket handshake), and `f67feeb` (fix the start-message auth-token
-  check). The current prototype requires both the handshake credential and
-  the matching start token.
-- Upstream disables TLS 1.0/1.1 in commit `8b6b71e`; this prototype does not
-  implement TLS at all.
-- Current upstream source still uses `strcmp` for Basic token checks, prints
-  the configured credential in `print_config`, and logs a rejected
-  start-message token. This prototype avoids all three: comparisons are
-  constant-time, `Credential` debug output is redacted, and tokens/headers/
-  terminal output are never logged.
-- Upstream memory-safety fixes in `d7db637`, `6cfd9b2`, `efefd56`, `69b63fc`,
-  and `4ca49a1` addressed null access, buffer leaks, resize-after-free,
-  close-time use-after-free, and wait-handle lifetime bugs. The Rust version
-  uses owned `Option` state, bounded channels, RAII drops, and joined helper
-  threads instead of manual C lifetimes.
-- Commit `e2819f2` replaced `sprintf` calls to prevent buffer overflows.
-  Rust formatting and bounded protocol values remove those fixed-buffer paths.
+## CI, audit, license, fuzz, and packaging gates
 
-### Prototype controls
+`.github/workflows/ci.yml` defines:
 
-- Loopback is the default. Non-loopback binding requires `--credential`.
-- Authentication checks the `Authorization` header before every HTTP route,
-  token lookup, redirect, and WebSocket upgrade.
-- Token equality uses `subtle` constant-time byte equality over the maximum of
-  both lengths and separately checks length equality, avoiding an early exit.
-- Same-origin `Origin`/`Host` validation prevents cross-site browser
-  WebSocket use. The upstream `-O` flag cannot weaken this control.
-- The WebSocket subprotocol, startup JSON, dimensions, frame command byte,
-  payload size, trailing JSON, and unknown fields are all validated at the
-  boundary.
-- Bounded input/output channels provide backpressure. A 64-session cap limits
-  resource exhaustion; disconnect and process exit always trigger kill,
-  receiver drop, and helper-thread joins.
-- HTTP responses set `Cache-Control: no-store`, `X-Content-Type-Options:
-  nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, and a CSP.
-  The CSP necessarily permits the upstream single-file UI's inline script and
-  style, so it is defense in depth rather than a substitute for treating the
-  frontend as trusted code.
-- No authorization header, Basic token, credential text, or terminal data is
-  written to logs.
+- formatting and warnings-denied Clippy on Windows, Ubuntu, and macOS;
+- full PTY/ConPTY runtime tests on Ubuntu and Windows;
+- explicit compile-only macOS coverage;
+- unsigned artifact packaging on Ubuntu and Windows;
+- `cargo audit --deny warnings`;
+- `cargo deny` advisory/license/source policy;
+- stable compile checking of all `cargo-fuzz` targets;
+- gitleaks secret scanning.
 
-### TLS, trust, and proxy boundary
+`Cargo.lock` and `fuzz/Cargo.lock` are committed. `deny.toml` allows only the
+reviewed SPDX families and crates.io sources used by this graph and rejects
+unknown registries/git sources and wildcard requirements. Runtime libFuzzer
+execution is not claimed; only target compilation is performed in this
+milestone.
 
-There is no TLS or HTTP redirect to HTTPS. Basic auth, the `/token` response,
-shell input, and output are cleartext on the listener. Basic authentication
-is therefore suitable only for loopback development or a trusted private
-tunnel/reverse proxy that terminates TLS and protects WebSocket upgrades.
+`scripts/package-release.ps1` and `scripts/package-release.sh` create
+versioned archives with licenses, build metadata, archive/binary SHA-256, and
+external checksums. They refuse dirty trees unless explicitly overridden and
+accept an external signing executable. No signing key is created or embedded.
+See [`release.md`](release.md).
 
-The prototype trusts only the inbound `Host`/`Origin` pair for its same-origin
-check. It does not trust `Forwarded`, `X-Forwarded-*`, `X-Real-IP`, client
-certificate headers, or `--auth-header`. If a reverse proxy changes `Host`, a
-future milestone must implement an explicit, reviewed trusted-proxy policy
-before relaxing that check. `/token` intentionally returns the reusable Basic
-token to an already authenticated browser because the upstream single-file
-frontend requires that protocol.
+## Remaining release risks and gaps
 
-## Known gaps and next milestone
+The project must not be represented as public-release-ready until these are
+resolved:
 
-Not ready for public release:
+- production signing identity, HSM/KMS custody, timestamping, verification,
+  rotation, and revocation;
+- protected artifact publication and signature verification;
+- runtime libFuzzer campaigns and corpus management;
+- Ubuntu and Windows CI execution evidence, plus Unix/macOS runtime testing;
+- certificate hot reload, client-certificate authentication, CA controls, and
+  HSTS, encrypted private keys, and enforced operating-system key permissions;
+- trusted-proxy client attribution/per-user throttling at the proxy;
+- TLS termination verification protocol or mutually authenticated proxy hop;
+- process sandboxing, per-session resource quotas, and fixed client-limit
+  configurability;
+- privilege dropping, Unix socket permissions, signals, URL args, client
+  options, custom index, ping tuning, and debug controls from upstream;
+- reproducible builds across pinned operating-system/container images;
+- SBOM generation, scheduled dependency update workflow, and a reviewed
+  vulnerability exception process;
+- performance/load testing and long-running WebSocket/PTY leak testing.
 
-- TLS/WSS, certificate loading, optional client certificates, and HSTS
-- trusted reverse-proxy authentication/TLS integration
-- Basic-auth brute-force throttling, lockout, or an external identity provider
-- Unix runtime CI and macOS-specific PTY verification
-- process-level sandboxing, per-user isolation, CPU/memory/output quotas, and
-  configurable client limits
-- upstream UID/GID privilege dropping, Unix socket permissions, custom signal,
-  URL args, client prefs, custom index, ping tuning, debug controls, and
-  browser launch
-- historical convenience features exposed by the bundled frontend (for
-  example ZMODEM/trzsz/Sixel preferences) are not configured by the server
-- reproducible frontend rebuild/vendoring beyond the pinned extracted build,
-  SBOM generation, dependency audit automation, and fuzzing of protocol
-  parsing
-- prebuilt binaries, installation packages, code signing, release provenance,
-  and update channels
-
-The next milestone should add Windows/Linux CI, TLS or a documented
-proxy-termination deployment, authentication rate limiting, fuzz/property
-tests, dependency/SBOM checks, reproducible frontend packaging, and signed
-release artifacts. Only after those controls are tested should the project
-claim public-deployment readiness or adopt a GitHub fork/release identity.
-
-Local command output and browser evidence are recorded in
-[`validation.md`](validation.md).
+Local evidence for completed gates is in [`validation.md`](validation.md).

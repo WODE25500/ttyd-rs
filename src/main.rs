@@ -2,7 +2,7 @@ use std::process::ExitCode;
 
 use anyhow::{Context, Result};
 use clap::Parser;
-use tokio::net::TcpListener;
+use ttyd_rs::auth::AuthMode;
 use ttyd_rs::cli::Cli;
 use ttyd_rs::config::ServerConfig;
 use ttyd_rs::server;
@@ -21,30 +21,34 @@ async fn main() -> ExitCode {
 async fn run() -> Result<()> {
     let cli = Cli::parse();
     let config = ServerConfig::try_from(cli).context("configuration is invalid")?;
-    let listener = TcpListener::bind((config.listen_ip, config.port))
-        .await
-        .context("failed to bind the HTTP listener")?;
-    let address = listener
-        .local_addr()
-        .context("failed to read listener address")?;
+    let bound = server::bind(config).await?;
+    let address = bound.local_addr()?;
+    let config = bound.config();
+    let auth = match &config.auth {
+        AuthMode::None => "disabled",
+        AuthMode::Basic(_) => "basic",
+        AuthMode::TrustedProxy(_) => "trusted-proxy",
+    };
 
     println!(
-        "Listening on {} (writable: {}, auth: {})",
+        "Listening on {} (transport: {}, writable: {}, auth: {})",
         config.listen_url(address.port()),
+        if config.tls.is_some() {
+            "tls"
+        } else {
+            "cleartext"
+        },
         if config.writable {
             "enabled"
         } else {
             "read-only"
         },
-        if config.credential.is_some() {
-            "enabled"
-        } else {
-            "disabled"
-        }
+        auth
     );
 
-    server::serve(listener, config, async {
-        let _ = tokio::signal::ctrl_c().await;
-    })
-    .await
+    bound
+        .serve(async {
+            let _ = tokio::signal::ctrl_c().await;
+        })
+        .await
 }

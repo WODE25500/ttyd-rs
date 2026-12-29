@@ -1,4 +1,6 @@
-use ttyd_rs::auth::{normalize_base_path, Credential};
+use axum::http::HeaderName;
+use ipnet::IpNet;
+use ttyd_rs::auth::{normalize_base_path, Credential, TrustedProxyConfig};
 
 #[test]
 fn credential_accepts_valid_basic_tokens_but_not_wrong_ones() {
@@ -28,4 +30,26 @@ fn base_path_normalization_matches_upstream_route_layout() {
         normalize_base_path("/mounted/here/").expect("valid base path"),
         "/mounted/here"
     );
+}
+
+#[test]
+fn trusted_proxy_configuration_rejects_missing_proxies_and_transport_headers() {
+    let proxy: IpNet = "127.0.0.1/32".parse().expect("IPv4 CIDR");
+    assert!(TrustedProxyConfig::new(HeaderName::from_static("x-auth-user"), Vec::new()).is_err());
+    for reserved in [
+        "authorization",
+        "host",
+        "origin",
+        "x-forwarded-for",
+        "x-forwarded-host",
+        "x-forwarded-proto",
+    ] {
+        assert!(
+            TrustedProxyConfig::new(HeaderName::from_static(reserved), vec![proxy]).is_err(),
+            "reserved proxy identity header must be rejected: {reserved}"
+        );
+    }
+    let oversized = HeaderName::from_bytes(&[b'a'; 65]).expect("valid long header name");
+    assert!(TrustedProxyConfig::new(oversized, vec![proxy]).is_err());
+    assert!(TrustedProxyConfig::new(HeaderName::from_static("x-auth-user"), vec![proxy]).is_ok());
 }

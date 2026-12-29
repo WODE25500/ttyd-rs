@@ -2,12 +2,12 @@ use std::ffi::OsString;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::Path;
 
-use tokio::net::TcpListener;
 use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
-use ttyd_rs::auth::Credential;
+use ttyd_rs::auth::{AuthMode, Credential};
 use ttyd_rs::config::ServerConfig;
-use ttyd_rs::server::serve;
+use ttyd_rs::rate_limit::RateLimitPolicy;
+use ttyd_rs::server::bind;
 
 pub struct TestServer {
     pub addr: SocketAddr,
@@ -17,19 +17,21 @@ pub struct TestServer {
 
 impl TestServer {
     pub async fn start(config: ServerConfig) -> Self {
-        let listener = TcpListener::bind(("127.0.0.1", 0))
-            .await
-            .expect("bind test listener");
-        let addr = listener.local_addr().expect("listener address");
+        Self::try_start(config).await.expect("bind test server")
+    }
+
+    pub async fn try_start(config: ServerConfig) -> anyhow::Result<Self> {
+        let bound = bind(config).await?;
+        let addr = bound.local_addr().expect("listener address");
         let (shutdown_tx, shutdown_rx) = oneshot::channel();
-        let task = tokio::spawn(serve(listener, config, async move {
+        let task = tokio::spawn(bound.serve(async move {
             let _ = shutdown_rx.await;
         }));
-        Self {
+        Ok(Self {
             addr,
             shutdown: Some(shutdown_tx),
             task: Some(task),
-        }
+        })
     }
 
     pub async fn stop(mut self) {
@@ -62,12 +64,15 @@ pub fn test_config(command: Vec<OsString>, writable: bool) -> ServerConfig {
     ServerConfig {
         listen_ip: IpAddr::V4(Ipv4Addr::LOCALHOST),
         port: 0,
-        credential: Some(Credential::parse("alice:s3cret").expect("valid test credential")),
+        auth: AuthMode::Basic(Credential::parse("alice:s3cret").expect("valid test credential")),
         writable,
         cwd: None,
         terminal_type: "xterm-256color".to_string(),
         base_path: String::new(),
         command,
+        tls: None,
+        rate_limit: RateLimitPolicy::default(),
+        allowed_hosts: Vec::new(),
         check_origin: true,
     }
 }
@@ -144,6 +149,27 @@ pub fn exit_command(marker: &str) -> Vec<OsString> {
         OsString::from("/D"),
         OsString::from("/C"),
         OsString::from(format!("echo {marker}")),
+    ]
+}
+
+#[cfg(windows)]
+pub fn user_probe_command() -> Vec<OsString> {
+    vec![
+        OsString::from("cmd.exe"),
+        OsString::from("/Q"),
+        OsString::from("/D"),
+        OsString::from("/V:ON"),
+        OsString::from("/C"),
+        OsString::from("echo USER:!TTYD_USER!"),
+    ]
+}
+
+#[cfg(not(windows))]
+pub fn user_probe_command() -> Vec<OsString> {
+    vec![
+        OsString::from("/bin/sh"),
+        OsString::from("-c"),
+        OsString::from("printf 'USER:%s\\n' \"$TTYD_USER\""),
     ]
 }
 
