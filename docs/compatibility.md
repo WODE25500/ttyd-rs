@@ -315,14 +315,26 @@ output, and never logs credentials, identity headers, or terminal contents.
 `Cargo.lock` and `fuzz/Cargo.lock` are committed. `deny.toml` allows only the
 reviewed SPDX families and crates.io sources used by this graph and rejects
 unknown registries/git sources and wildcard requirements. Runtime libFuzzer
-execution is not claimed; only target compilation is performed in this
-milestone.
+execution is provided by the separate, bounded
+`.github/workflows/runtime-fuzz.yml` schedule/manual workflow; it does not run
+on pull requests and is not a long-running fuzz campaign.
 
 `scripts/package-release.ps1` and `scripts/package-release.sh` create
 versioned archives with licenses, build metadata, archive/binary SHA-256, and
 external checksums. They refuse dirty trees unless explicitly overridden and
 accept an external signing executable. No signing key is created or embedded.
 See [`release.md`](release.md).
+
+`scripts/verify-release.ps1` and `scripts/verify-release.sh` fail closed on a
+missing OpenSSL-compatible verifier, trusted public key, or detached SHA-256
+signature. They validate the release manifest and checksums before invoking
+the external verifier.
+
+The governance model, Dependabot review policy, scheduled fuzz behavior,
+branch-protection payload, and remaining signing decisions are documented in
+[`governance.md`](governance.md). Branch protection and repository rulesets
+are currently blocked by the private repository's GitHub plan; the exact API
+403 response and prepared configuration are recorded there.
 
 ## Remaining release risks and gaps
 
@@ -331,9 +343,11 @@ resolved:
 
 - production signing identity, HSM/KMS custody, timestamping, verification,
   rotation, and revocation;
-- protected artifact publication and signature verification;
-- runtime libFuzzer campaigns and corpus management;
-- Ubuntu and Windows CI execution evidence, plus Unix/macOS runtime testing;
+- protected artifact publication and production signing;
+- long-running libFuzzer campaigns and shared corpus management beyond the
+  bounded weekly/manual smoke;
+- enforced branch protection/rulesets while the private repository remains
+  on a plan that returns HTTP 403 for these features;
 - certificate hot reload, client-certificate authentication, CA controls, and
   HSTS, encrypted private keys, and enforced operating-system key permissions;
 - trusted-proxy client attribution/per-user throttling at the proxy;
@@ -343,8 +357,7 @@ resolved:
 - privilege dropping, Unix socket permissions, signals, URL args, client
   options, custom index, ping tuning, and debug controls from upstream;
 - reproducible builds across pinned operating-system/container images;
-- SBOM generation, scheduled dependency update workflow, and a reviewed
-  vulnerability exception process;
+- SBOM generation and a reviewed vulnerability exception process;
 - performance/load testing and long-running WebSocket/PTY leak testing.
 
 Local evidence for completed gates is in [`validation.md`](validation.md).
