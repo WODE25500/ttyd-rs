@@ -142,8 +142,12 @@ jobs:
           key: ubuntu-cargo-audit-0.22.1-cargo-deny-0.22.3
       - name: Install pinned advisory and license tools
         run: |
-          cargo install --locked cargo-audit --version 0.22.1
-          cargo install --locked cargo-deny --version 0.22.3
+          if ! command -v cargo-audit >/dev/null 2>&1; then
+            cargo install --locked cargo-audit --version 0.22.1
+          fi
+          if ! command -v cargo-deny >/dev/null 2>&1; then
+            cargo install --locked cargo-deny --version 0.22.3
+          fi
       - name: RustSec advisory gate
         run: |
           cargo audit --file Cargo.lock --deny warnings
