@@ -142,11 +142,26 @@ jobs:
           key: ubuntu-cargo-audit-0.22.1-cargo-deny-0.22.3
       - name: Install pinned advisory and license tools
         run: |
+          mkdir -p "$HOME/.cargo/bin"
           if ! command -v cargo-audit >/dev/null 2>&1; then
-            cargo install --locked cargo-audit --version 0.22.1
+            curl --fail --location --silent --show-error \
+              https://github.com/rustsec/rustsec/releases/download/cargo-audit/v0.22.1/cargo-audit-x86_64-unknown-linux-gnu-v0.22.1.tgz \
+              --output "$RUNNER_TEMP/cargo-audit.tgz"
+            echo "1890badd5f15831a9af4b074399fcd21e6f7c0fe42c84e9254cdffc9f813765c  $RUNNER_TEMP/cargo-audit.tgz" | sha256sum --check -
+            tar -xzf "$RUNNER_TEMP/cargo-audit.tgz" -C "$RUNNER_TEMP"
+            install -m 0755 \
+              "$RUNNER_TEMP/cargo-audit-x86_64-unknown-linux-gnu-v0.22.1/cargo-audit" \
+              "$HOME/.cargo/bin/cargo-audit"
           fi
           if ! command -v cargo-deny >/dev/null 2>&1; then
-            cargo install --locked cargo-deny --version 0.22.3
+            curl --fail --location --silent --show-error \
+              https://github.com/EmbarkStudios/cargo-deny/releases/download/0.22.3/cargo-deny-0.22.3-x86_64-unknown-linux-musl.tar.gz \
+              --output "$RUNNER_TEMP/cargo-deny.tgz"
+            echo "f035cdae94653ba549241b4ef9e442b35649e9f7f5c1ee462381571763a9ff8c  $RUNNER_TEMP/cargo-deny.tgz" | sha256sum --check -
+            tar -xzf "$RUNNER_TEMP/cargo-deny.tgz" -C "$RUNNER_TEMP"
+            install -m 0755 \
+              "$RUNNER_TEMP/cargo-deny-0.22.3-x86_64-unknown-linux-musl/cargo-deny" \
+              "$HOME/.cargo/bin/cargo-deny"
           fi
       - name: RustSec advisory gate
         run: |

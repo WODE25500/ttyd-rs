@@ -12,6 +12,8 @@ The packaging scripts create:
 ttyd-rs-0.2.0-<target>/
   bin/ttyd-rs[.exe]
   docs/compatibility.md
+  docs/governance.md
+  docs/governance/branch-protection-main.json
   docs/release.md
   licenses/LICENSE.ttyd.txt
   BUILD-INFO.json
@@ -91,28 +93,44 @@ reproducibility with a pinned toolchain plus container or VM image.
 ## Signing hook
 
 The scripts never embed a signing key. A trusted local operator or CI secret
-boundary may append its own executable:
+boundary may run an OpenSSL-compatible signer before the release metadata and
+checksums are finalized. The supported detached convention is a standard
+SHA-256 signature over the exact archive bytes, stored beside the archive as
+`<archive>.sig`.
 
 PowerShell:
 
 ```powershell
+$output = 'F:\tmp\ttyd-rs-signed'
+$archive = Join-Path $output 'ttyd-rs-0.2.0-x86_64-pc-windows-msvc.zip'
 .\scripts\package-release.ps1 `
-  -OutputDirectory F:\tmp\ttyd-rs-signed `
-  -SignCommand 'C:\Program Files\YourSigner\sign-tool.exe' `
-  -SignArgument @('sign', '--policy', 'release-policy.json')
+  -OutputDirectory $output `
+  -SignCommand 'C:\Program Files\Git\usr\bin\openssl.exe' `
+  -SignArgument @(
+    'dgst', '-sha256', '-sign',
+    'F:\secure\release-private.pem',
+    '-out', "$archive.sig"
+  )
 ```
 
-Bash:
+The signing command receives the archive path as its final argument. The
+private key must be provided by the production HSM/KMS or an explicitly
+protected temporary mount; it must never enter the repository or workflow
+logs.
+
+Bash uses the same convention through a signer wrapper:
 
 ```bash
 ./scripts/package-release.sh \
   --output-directory /tmp/ttyd-rs-signed \
-  --sign-command /usr/local/bin/cosign-sign-release
+  --sign-command /usr/local/bin/openssl-sha256-sign-release
 ```
 
-The archive path is appended as the final argument to the signing command.
-The hook must exit nonzero on failure. Checksums and release metadata are
-written after the hook returns, so they describe the signed archive.
+The wrapper receives the archive path as its final argument and may invoke,
+for example, `openssl dgst -sha256 -sign <private-key> -out "${archive}.sig"
+"${archive}"`. The hook must exit nonzero on failure. Checksums and release
+metadata are written after the hook returns, so they describe the signed
+archive and record `signed: true` with `hook_executed: true`.
 
 The repository intentionally provides no fake key, certificate, timestamp
 authority, or signature. Public release still requires:
@@ -120,14 +138,55 @@ authority, or signature. Public release still requires:
 - a production signing identity and key held outside this repository;
 - an HSM, cloud KMS, or isolated CI secret store;
 - timestamping and certificate-chain requirements where applicable;
-- independent signature verification after packaging;
 - documented key rotation, revocation, and incident response;
 - a protected release job and immutable artifact retention policy.
 
+## Verify a release
+
+`scripts/verify-release.ps1` and `scripts/verify-release.sh` are fail-closed
+entry points for the deterministic archives. Both require an explicit
+OpenSSL-compatible verifier path, a trusted PEM public key outside the
+untrusted release directory, and `<archive>.sig` (or an explicit signature
+path). They validate the release manifest, exact `SHA256SUMS.txt` contents,
+archive/manifest hashes, manifest/archive binding, clean-tree and signing-hook
+metadata, and then invoke:
+
+```text
+openssl dgst -sha256 -verify <release-public.pem> -signature <archive.sig> <archive>
+```
+
+PowerShell:
+
+```powershell
+.\scripts\verify-release.ps1 `
+  -ReleaseDirectory F:\tmp\ttyd-rs-signed `
+  -ArchiveName ttyd-rs-0.2.0-x86_64-pc-windows-msvc.zip `
+  -PublicKey F:\secure\release-public.pem `
+  -Verifier 'C:\Program Files\Git\usr\bin\openssl.exe' `
+  -Signature F:\tmp\ttyd-rs-signed\ttyd-rs-0.2.0-x86_64-pc-windows-msvc.zip.sig
+```
+
+Linux:
+
+```bash
+./scripts/verify-release.sh \
+  --release-directory /tmp/ttyd-rs-signed \
+  --archive ttyd-rs-0.2.0-x86_64-unknown-linux-gnu.tar.gz \
+  --public-key /secure/release-public.pem \
+  --verifier /usr/bin/openssl \
+  --signature /tmp/ttyd-rs-signed/ttyd-rs-0.2.0-x86_64-unknown-linux-gnu.tar.gz.sig
+```
+
+Missing verifier, key, signature, or malformed metadata is always an error;
+an unsigned release is never silently accepted. The exact production
+algorithm, key custody, rotation, and trust-root distribution decision is
+tracked in [`governance.md`](governance.md#production-signing-decisions-still-required).
+
 ## Remaining release requirements
 
-These packages are not production-ready until CI has exercised Windows,
-Ubuntu, and macOS, runtime fuzzing has been scheduled, dependency and license
-gates have a reviewed exception process, and the signed artifacts have an
-independent verification step. The exact remaining security and compatibility
-gaps are maintained in [`compatibility.md`](compatibility.md).
+These packages are not production-ready until the production signing identity
+and key custody are selected, the protected-main enforcement blocked by the
+current GitHub plan is enabled, scheduled runtime-fuzz findings are reviewed,
+and dependency/license exceptions have a documented process. The exact
+remaining security and compatibility gaps are maintained in
+[`compatibility.md`](compatibility.md).

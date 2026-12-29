@@ -90,10 +90,12 @@ cleanup() {
 }
 trap cleanup EXIT
 package_root="${stage_parent}/${package_name}"
-mkdir -p "${package_root}/bin" "${package_root}/docs" "${package_root}/licenses"
+mkdir -p "${package_root}/bin" "${package_root}/docs/governance" "${package_root}/licenses"
 cp "$binary_path" "${package_root}/bin/${binary_name}"
 cp README.md LICENSE THIRD_PARTY_NOTICES.md "$package_root/"
 cp docs/compatibility.md docs/release.md "${package_root}/docs/"
+cp docs/governance.md "${package_root}/docs/"
+cp docs/governance/branch-protection-main.json "${package_root}/docs/governance/"
 cp frontend/LICENSE.ttyd.txt "${package_root}/licenses/"
 
 binary_hash="$(sha256sum "${package_root}/bin/${binary_name}" | awk '{print $1}')"

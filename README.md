@@ -6,9 +6,9 @@ release-hardening controls: native rustls TLS/WSS, CIDR-scoped reverse-proxy
 authentication, bounded authentication-failure throttling, strict Host/Origin
 policy, dependency/fuzz gates, CI, and reproducible local packaging.
 
-This repository is locally runnable and packageable, but it is not published
-or signed. Review [`docs/compatibility.md`](docs/compatibility.md) before
-exposing it outside a controlled environment.
+This repository is locally runnable and packageable, but no binary release is
+published or signed. Review [`docs/compatibility.md`](docs/compatibility.md)
+before exposing it outside a controlled environment.
 
 ## What works
 
@@ -25,7 +25,10 @@ exposing it outside a controlled environment.
 - Embedded upstream ttyd/xterm.js frontend and MIT attribution
 - Bounded WebSocket frames with malformed/oversized control rejection
 - Windows/Ubuntu runtime CI, macOS compile coverage, RustSec audit,
-  cargo-deny, compile-checked fuzz targets, and local unsigned packaging
+  cargo-deny, compile-checked fuzz targets, a bounded scheduled runtime-fuzz
+  smoke, and local unsigned packaging
+- Fail-closed OpenSSL-compatible release verification and prepared branch
+  protection configuration
 
 ## Build and validate
 
@@ -42,6 +45,10 @@ cargo audit --file Cargo.lock --deny warnings
 cargo deny fetch
 cargo deny --offline --all-features check
 ```
+
+Release-verifier tests generate a temporary RSA key and detached signature,
+then prove that valid packages pass while missing signatures, missing keys or
+verifiers, manifest/checksum mismatches, and modified archives fail.
 
 The local test suite covers CLI/config validation, TLS with generated
 certificates, HTTPS/WSS, trusted/untrusted/spoofed proxy identities,
@@ -170,9 +177,11 @@ new source.
 - unsigned Linux and Windows artifact packaging;
 - RustSec audit, cargo-deny, stable fuzz-target compilation, and secret scan.
 
-Fuzz harnesses are in [`fuzz/`](fuzz/README.md). They compile on the pinned
-stable toolchain; runtime libFuzzer execution requires nightly and remains a
-separate scheduled gate.
+Fuzz harnesses are in [`fuzz/`](fuzz/README.md).
+`.github/workflows/runtime-fuzz.yml` runs each target for a fixed 20 seconds
+on a weekly schedule and by manual dispatch, pinned to a dated nightly Rust
+toolchain and `cargo-fuzz 0.13.2`. Corpus and crash artifacts are retained for
+14 days; nothing is published.
 
 Unsigned local packages are built with:
 
@@ -187,8 +196,11 @@ or, with GNU tar:
 ```
 
 See [`docs/release.md`](docs/release.md) for archive layout, reproducibility,
-checksums, release metadata, and signing hooks. No signing key is created or
-embedded by this repository.
+checksums, release metadata, signing hooks, and fail-closed OpenSSL detached
+signature verification. See [`docs/governance.md`](docs/governance.md) for the
+branch-protection payload, Dependabot policy, scheduled fuzz operation, and
+the production signing/key-custody decisions that remain. No signing key is
+created or embedded by this repository.
 
 ## Compatibility and attribution
 

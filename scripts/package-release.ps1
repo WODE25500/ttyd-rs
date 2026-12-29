@@ -91,6 +91,7 @@ try {
     $packageRoot = Join-Path $stageParent $packageName
     New-Item -ItemType Directory -Path (Join-Path $packageRoot 'bin') -Force | Out-Null
     New-Item -ItemType Directory -Path (Join-Path $packageRoot 'docs') -Force | Out-Null
+    New-Item -ItemType Directory -Path (Join-Path $packageRoot 'docs\governance') -Force | Out-Null
     New-Item -ItemType Directory -Path (Join-Path $packageRoot 'licenses') -Force | Out-Null
 
     try {
@@ -100,6 +101,8 @@ try {
         Copy-Item -LiteralPath (Join-Path $repoRoot 'THIRD_PARTY_NOTICES.md') -Destination $packageRoot
         Copy-Item -LiteralPath (Join-Path $repoRoot 'docs\compatibility.md') -Destination (Join-Path $packageRoot 'docs')
         Copy-Item -LiteralPath (Join-Path $repoRoot 'docs\release.md') -Destination (Join-Path $packageRoot 'docs')
+        Copy-Item -LiteralPath (Join-Path $repoRoot 'docs\governance.md') -Destination (Join-Path $packageRoot 'docs')
+        Copy-Item -LiteralPath (Join-Path $repoRoot 'docs\governance\branch-protection-main.json') -Destination (Join-Path $packageRoot 'docs\governance')
         Copy-Item -LiteralPath (Join-Path $repoRoot 'frontend\LICENSE.ttyd.txt') -Destination (Join-Path $packageRoot 'licenses')
 
         $binaryHash = (Get-FileHash -LiteralPath (Join-Path $packageRoot (Join-Path 'bin' $binaryName)) -Algorithm SHA256).Hash.ToLowerInvariant()
