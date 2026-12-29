@@ -1,7 +1,7 @@
 mod common;
 
 use std::net::SocketAddr;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::Arc;
 use std::time::Duration;
@@ -769,12 +769,26 @@ async fn terminal_session_forwards_cwd_arguments_and_parent_environment() {
     let output = String::from_utf8_lossy(&output);
     assert!(output.contains("ARG:value with spaces"));
     assert!(output.contains("ENV:present"));
-    let expected_cwd = temp.path().to_string_lossy();
-    assert!(
-        output.contains(&format!("CWD:{expected_cwd}")),
-        "expected cwd {expected_cwd:?} in output {output:?}"
+    let reported_cwd = output
+        .split("CWD:")
+        .nth(1)
+        .and_then(|rest| rest.split(['\r', '\n']).next())
+        .expect("reported child cwd");
+    assert_eq!(
+        normalized_display_path(Path::new(reported_cwd)),
+        normalized_display_path(temp.path()),
+        "child cwd differs from configured directory: {output:?}"
     );
     server.stop().await;
+}
+
+fn normalized_display_path(path: &Path) -> String {
+    let canonical = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let display = canonical.to_string_lossy().into_owned();
+    display
+        .strip_prefix(r"\\?\")
+        .unwrap_or(&display)
+        .to_string()
 }
 
 #[tokio::test]
