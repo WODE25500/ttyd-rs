@@ -24,7 +24,8 @@ Default branch: `main`
 ## Local gates
 
 All Rust commands ran from `F:\CODEX\ttyd-rs-prototype` against a clean
-worktree after final commit `900cf87`.
+worktree after release-hardening commit `900cf87`. Commits after that point
+only update this validation record; they do not change code or packages.
 
 | Command | Result |
 | --- | --- |
