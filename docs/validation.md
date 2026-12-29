@@ -4,47 +4,55 @@ Validation date: 2026-12-30
 
 Implementation: `ttyd-rs 0.2.0`
 
-Environment:
+Repository: private `WODE25500/ttyd-rs`
+
+Default branch: `main`
+
+## Environment
 
 - OS: Windows 11 Pro for Workstations, 10.0.26100.0
 - Rust: `rustc 1.101.0 (4fe83d837 2026-12-22)`
 - Cargo: `1.101.0 (5b7f47922 2026-12-16)`
-- Node.js: `v24.19.0` for the isolated Chrome CDP validation
+- OpenSSL: `3.5.7` (Git for Windows)
+- gitleaks: `8.30.1`
 - Git: `2.55.0.windows.3`
-- Git Bash GNU tar/gzip for the Unix packaging script validation
-- Portable Zig `0.17.1` only as the Windows-host cross C compiler for
-  `ring`; CI runs natively on Ubuntu rather than cross-compiling
-- `cargo-audit 0.22.1` and `cargo-deny 0.22.3` installed into the
-  workspace-local tool directory
+- `cargo-audit 0.22.1` and `cargo-deny 0.22.3` locally; `cargo-fuzz 0.13.2`
+  and Rust `nightly-2026-12-29` in the GitHub Ubuntu fuzz job
+- Portable Zig `0.17.1` as the Windows-host C compiler for the Linux
+  cross-target compile check
 
-## Core commands
+## Local gates
 
-All commands ran from `F:\CODEX\ttyd-rs-prototype`.
+All Rust commands ran from `F:\CODEX\ttyd-rs-prototype` against a clean
+worktree after commit `7772262`.
 
 | Command | Result |
 | --- | --- |
 | `cargo fmt --all -- --check` | Passed |
 | `cargo clippy --locked --all-targets --all-features -- -D warnings` | Passed |
-| `cargo test --locked --all-targets` | Passed: 44 tests, 0 failures |
+| `cargo test --locked --all-targets -- --test-threads=1` | Passed: 45 tests, 0 failures |
 | `cargo build --release --locked` | Passed |
-| Linux `cargo check --locked --all-targets --target x86_64-unknown-linux-gnu` | Passed with the Zig cross C wrapper described below |
-| `cargo check --locked --manifest-path fuzz/Cargo.toml --bins` | Passed; all 3 fuzz targets compile |
-| `cargo audit --file Cargo.lock --deny warnings` | Passed: 186 dependencies, 1709 advisories loaded |
+| Linux `cargo check --locked --all-targets --target x86_64-unknown-linux-gnu` | Passed with the Zig C wrapper |
+| `cargo check --locked --manifest-path fuzz/Cargo.toml --bins` | Passed; all three fuzz targets compile |
+| `cargo audit --file Cargo.lock --deny warnings` | Passed: 186 dependencies, 1,711 advisories loaded |
 | `cargo audit --file fuzz/Cargo.lock --deny warnings` | Passed: 158 dependencies |
 | `cargo deny --offline --all-features check` | Passed: advisories, bans, licenses, sources |
 | `cargo deny --offline --all-features --manifest-path fuzz/Cargo.toml check` | Passed |
-| Python/PyYAML parse of `.github/workflows/ci.yml` | Passed; jobs `lint`, `test`, `build`, `supply-chain` |
+| PowerShell and Bash script syntax checks | Passed |
+| gitleaks history scan (`--log-opts --all`, 11 commits) | Passed: no leaks |
+| gitleaks export scan of 46 tracked/non-ignored files | Passed: no leaks |
 
-The 44 tests are:
+The 45 tests are:
 
-- 3 library unit tests
-- 7 Host/Origin and proxy-identity policy tests
-- 4 credential/trusted-proxy configuration tests
-- 11 CLI/config policy tests
-- 4 injectable-clock rate-limit tests
-- 15 HTTP/TLS/WSS/WebSocket/PTY/ConPTY/binary integration tests
+- 3 library unit tests;
+- 7 Host/Origin and proxy-identity policy tests;
+- 4 credential/trusted-proxy configuration tests;
+- 11 CLI/config policy tests;
+- 4 injectable-clock rate-limit tests;
+- 1 release-verifier test with generated test signing material;
+- 15 HTTP/TLS/WSS/WebSocket/PTY/ConPTY/binary integration tests.
 
-The final local Windows release artifact was:
+The release binary was:
 
 ```text
 Path:   F:\CODEX\ttyd-rs-prototype\target\release\ttyd-rs.exe
@@ -52,105 +60,125 @@ Size:   5,860,864 bytes
 SHA256: 4F0A26BCA7707DE074ED9D293CCBDA02C30465245A643A5CD76D2634A1815335
 ```
 
-## Linux compile check on Windows
+## Release verification and packaging
 
-The first Linux check correctly failed because the Windows host had no Linux C
-compiler for `ring`. A checksum-verified portable Zig `0.17.1` toolchain was
-installed under `F:\CODEX\.tools\ttyd-zig`, with wrappers mapping the Rust
-target triple to `zig cc -target x86_64-linux-gnu`. The successful command was:
-
-```powershell
-$env:CC_x86_64_unknown_linux_gnu='F:\CODEX\.tools\ttyd-zig\x86_64-linux-gnu-cc.cmd'
-$env:AR_x86_64_unknown_linux_gnu='F:\CODEX\.tools\ttyd-zig\x86_64-linux-gnu-ar.cmd'
-cargo check --locked --all-targets --target x86_64-unknown-linux-gnu
-```
-
-This is compile coverage only. Runtime PTY execution remains assigned to the
-Ubuntu CI job.
-
-## Browser and PTY/ConPTY evidence
-
-Two isolated headless-Chrome runs used a temporary profile and loopback
-DevTools control. No existing Chrome profile or session was used.
-
-### Native TLS/WSS
-
-The final release binary was started with a generated local certificate:
-
-```text
-ttyd-rs.exe -S -C cert.pem -K key.pem -p 19081 -i 127.0.0.1
-  -c alice:s3cret -W -b /secure powershell.exe -NoLogo
-```
-
-Chrome navigated to `https://localhost:19081/secure/`, established
-`wss://localhost:19081/secure/ws`, accepted Basic auth, typed:
-
-```text
-Write-Output FINAL_TLS_BROWSER_OK
-```
-
-and rendered:
-
-```text
-PS C:\Users\...> Write-Output FINAL_TLS_BROWSER_OK
-FINAL_TLS_BROWSER_OK
-PS C:\Users\...>
-```
-
-Chrome negotiated HTTP/2 for the page, proving the HTTP/2 `:authority` Host
-path, and upgraded to WSS. There were no HTTP 4xx/5xx responses and no browser
-log errors.
-
-### Unchanged cleartext path with TLS off
-
-The same final release binary was started without `-S`, using `/terminal`.
-Chrome connected to `ws://127.0.0.1:19080/terminal/ws`, ran
-`Write-Output FINAL_PLAIN_BROWSER_OK`, rendered the output, and reported zero
-HTTP or browser log errors.
-
-The local screenshots are outside the repository under
-`F:\CODEX\.tmp\ttyd-rs-tls-browser\tls-terminal.png`; the plaintext run was
-verified through the live xterm.js buffer.
-
-## Packaging evidence
-
-Both scripts were exercised on a dirty validation worktree with their explicit
-development override. That override records `"dirty": true`; production and CI
-packaging reject a dirty tree.
-
-PowerShell ZIP, two fresh output directories:
+Two fresh, clean-tree Windows packages were created with a temporary RSA-2048
+test key outside the release directories. The PowerShell packaging hook
+produced detached OpenSSL SHA-256 signatures before metadata and checksums
+were finalized. Both archives and checksum manifests were identical:
 
 ```text
 Archive: ttyd-rs-0.2.0-x86_64-pc-windows-msvc.zip
-SHA256 run A: 2df835b91f780fa6ae9f92a712a692b3b5a7be8baea5286e9c909e401bca3b9f
-SHA256 run B: 2df835b91f780fa6ae9f92a712a692b3b5a7be8baea5286e9c909e401bca3b9f
+Run A:   73e46fb059d968c20d33ec8f18ec1e264643f476694b8dfa348494ae614fd2b0
+Run B:   73e46fb059d968c20d33ec8f18ec1e264643f476694b8dfa348494ae614fd2b0
 ```
 
-Git Bash GNU tar/gzip, two fresh output directories:
+`scripts/verify-release.ps1` and `scripts/verify-release.sh` both verified the
+package with the public key and OpenSSL 3.5.7. The automated Rust test uses a
+temporary key/signature pair and proves that the verifier rejects:
+
+- a missing detached signature;
+- a missing public key;
+- a missing verifier executable;
+- a key placed inside the untrusted release directory;
+- a manifest hash that disagrees with the archive even after checksums are
+  recomputed;
+- a modified archive.
+
+No private signing key, public key, or signature was committed, pushed,
+printed, or uploaded.
+
+## Remote CI evidence
+
+The pushed `main` commit `7772262c8e74e9f3be6d0920997461891f9e3128` completed
+GitHub Actions run
+[`52632391123`](https://github.com/WODE25500/ttyd-rs/actions/runs/52632391123)
+with `success`. All nine jobs completed successfully:
+
+- `lint (ubuntu-latest)`
+- `lint (windows-latest)`
+- `lint (macos-latest)`
+- `Linux real PTY runtime smoke (ubuntu-latest)`
+- `Windows ConPTY runtime smoke (windows-latest)`
+- `macOS compile-only coverage (macos-latest)`
+- `dependency, fuzz-compile, and secret gates`
+- `linux-x86_64 artifact`
+- `windows-x86_64 artifact`
+
+The earlier post-rename run
+[`52631347170`](https://github.com/WODE25500/ttyd-rs/actions/runs/52631347170)
+on `174741e` also completed with all nine jobs successful.
+
+## Bounded runtime-fuzz evidence
+
+Manual dispatch run
+[`52632396694`](https://github.com/WODE25500/ttyd-rs/actions/runs/52632396694)
+completed with `success` on `main`. It installed `nightly-2026-12-29` and
+`cargo-fuzz 0.13.2`, ran each target with a fixed 20-second budget, and
+uploaded artifact `runtime-fuzz-52632396694` (342,683 bytes, expires
+2027-01-12):
 
 ```text
-Archive: ttyd-rs-0.2.0-x86_64-pc-windows-msvc.tar.gz
-SHA256 run A: 9f84d9a3550517a07e075b36d6a058eef6834d077e8076ed3a367a3195c7f682
-SHA256 run B: 9f84d9a3550517a07e075b36d6a058eef6834d077e8076ed3a367a3195c7f682
+protocol: 1,342,123 executions, 3,587 new units, 545 MiB peak RSS
+auth:     1,600,136 executions,   868 new units, 506 MiB peak RSS
+cli:         72,482 executions,   444 new units, 403 MiB peak RSS
 ```
 
-The PowerShell signing hook was tested with a no-op executable and correctly
-recorded `signed: true` after running it. No real signing key or signature was
-created. A clean-tree package is generated after the milestone commit and is
-not committed because `dist/` and external validation directories are ignored.
+No crash artifact was produced. This was a bounded regression pass, not a
+long-running fuzzing campaign.
 
-## Unavailable or unexecuted tools
+## Repository governance checks
 
-- `cargo-fuzz` is not installed locally. All targets were compile-checked with
-  Cargo on stable; no libFuzzer runtime campaign is claimed.
-- `gitleaks` is not installed locally. Its pinned CI action and allowlist
-  configuration are present, but the action could not execute without a
-  GitHub remote.
-- The GitHub Actions workflow was syntax-checked locally but not executed;
-  this milestone did not create or push a GitHub repository.
-- OpenSSL is not installed locally. Test certificates were generated in
-  process with `rcgen`, and the manual browser TLS certificate used .NET
-  `CertificateRequest`.
+- GitHub reports `main` as the repository default branch, and local
+  `origin/main` tracks it.
+- Dependabot alerts and automated security fixes are enabled; the open alert
+  query returned `[]`.
+- Dependabot PR #1 and #2 were refreshed against `main` and completed their
+  checks; both remain open at `failure` solely because of the supply-chain
+  jobs documented in [`governance.md`](governance.md#open-dependency-pr-review-on-2026-12-30).
+- Repository actions default workflow permissions are `read`, and no
+  repository secrets or variables are configured.
+- No tags or releases exist.
+- GitHub API reads for branch protection and rulesets returned HTTP 403:
+  `Upgrade to GitHub Pro or make this repository public to enable this feature.`
+  The exact response, prepared payload, and apply command are in
+  [`governance.md`](governance.md).
 
-No remaining validation item is represented as passed when it was unavailable
-or unexecuted.
+The private-repository plan limit means protected-main enforcement is not
+active. This is recorded as a release gap and was not bypassed by making the
+repository public or by granting broader permissions.
+
+## Browser and PTY/ConPTY evidence
+
+The terminal/WebSocket implementation was not changed in the governance-only
+follow-up. The full local 45-test suite, including real Windows ConPTY and
+terminal integration tests, passed again; Ubuntu and Windows runtime CI also
+passed on both verified `main` commits.
+
+The earlier isolated headless-Chrome checks on the same release binary
+established:
+
+- `https://localhost:19081/secure/` negotiated HTTP/2 and upgraded to
+  `wss://localhost:19081/secure/ws`, accepted Basic auth, ran a PowerShell
+  command, and rendered `FINAL_TLS_BROWSER_OK`;
+- plaintext `http://127.0.0.1:19080/terminal/` connected to
+  `ws://127.0.0.1:19080/terminal/ws`, ran a PowerShell command, and rendered
+  `FINAL_PLAIN_BROWSER_OK`;
+- no HTTP 4xx/5xx responses or browser log errors were observed.
+
+The local screenshot is outside the repository at
+`F:\CODEX\.tmp\ttyd-rs-tls-browser\tls-terminal.png`.
+
+## Unavailable or unexecuted checks
+
+- `cargo-fuzz` runtime execution was performed on the Ubuntu GitHub Actions
+  runner; local Windows does not claim runtime libFuzzer coverage.
+- Branch protection/ruleset enforcement could not be activated because the
+  private repository's GitHub plan returns HTTP 403. The prepared exact
+  configuration is not represented as active.
+- The browser smoke was not repeated after the governance-only documentation
+  changes; the terminal and protocol code are unchanged from the verified
+  browser run and current local/remote PTY tests.
+
+No skipped, queued, cancelled, unavailable, or unexecuted check is represented
+as passed.

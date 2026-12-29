@@ -105,7 +105,9 @@ else
     die "verifier executable was not found"
 fi
 
-command -v python3 >/dev/null 2>&1 || die "python3 is required to validate the manifest and checksums"
+if ! command -v python3 >/dev/null 2>&1 || ! python3 --version >/dev/null 2>&1; then
+  die "python3 is required to validate the manifest and checksums"
+fi
 
 python3 - "$release_root" "$archive_name" "$metadata_path" "$checksums_path" "$public_key" "$verifier_path" <<'PY'
 import hashlib

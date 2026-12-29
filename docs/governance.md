@@ -65,6 +65,38 @@ No automatic merge is configured. Every Dependabot PR must pass the exact
 Patch/minor updates may be merged only when their checks are complete and
 green. Major or behavior-changing updates stay open for deliberate migration.
 
+### Open dependency PR review on 2026-12-30
+
+Both PR branches were refreshed with current `main` using GitHub's normal
+merge-branch operation; no force-push or history rewrite was used.
+
+- PR
+  [#1](https://github.com/WODE25500/ttyd-rs/pull/1) proposes
+  `actions/checkout` 4.4.0→7.0.1, `actions/cache` 4.3.0→6.1.0,
+  `actions/upload-artifact` 4.6.2→7.0.2, and
+  `gitleaks/gitleaks-action` 2.3.9→3.0.0. PR run
+  [`52632713608`](https://github.com/WODE25500/ttyd-rs/actions/runs/52632713608)
+  failed only the secret-scan step: v3.0.0 calls
+  `GET /repos/WODE25500/ttyd-rs/pulls/1/commits` and receives HTTP 403 under
+  the repository's `contents: read` workflow permission. The other eight PR
+  jobs and push-context run `52632704881` passed. It remains open because
+  moving four Actions across major versions and adding a `pull-requests: read`
+  permission requirement needs an explicit migration review.
+- PR
+  [#2](https://github.com/WODE25500/ttyd-rs/pull/2) proposes `base64`
+  0.22.1→0.23.1, `nix` 0.28.0→0.32.0, and `tokio-tungstenite`
+  0.29.0→0.30.0. Both the PR run
+  [`52632714679`](https://github.com/WODE25500/ttyd-rs/actions/runs/52632714679)
+  and push-context run
+  [`52632705490`](https://github.com/WODE25500/ttyd-rs/actions/runs/52632705490)
+  failed only at `cargo fetch --locked --manifest-path fuzz/Cargo.toml` because
+  `fuzz/Cargo.lock` was not regenerated. The other eight jobs passed. It
+  remains open because the update crosses all three `0.x` boundaries and
+  `base64` 0.23 enables its `simd-unsafe` feature by default; those changes
+  require a focused review and a matching fuzz lock update.
+
+Neither PR is auto-merged.
+
 ## Bounded runtime fuzzing
 
 `.github/workflows/runtime-fuzz.yml` runs every Monday at 03:23 UTC and is
