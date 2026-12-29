@@ -71,7 +71,7 @@ jobs:
           rustup default 1.101.0
       - name: Real PTY/ConPTY and browser-protocol tests
         if: matrix.run_runtime
-        run: cargo test --locked --all-targets
+        run: cargo test --locked --all-targets -- --test-threads=1
       - name: macOS compile-only coverage
         if: ${{ !matrix.run_runtime }}
         run: cargo check --locked --all-targets
