@@ -90,10 +90,14 @@ P-256 key/signature pair and proves that the verifier rejects:
   recomputed;
 - a modified archive.
 
-No production signing key was generated. `release/keys` contains only a README
-until the owner performs the offline ceremony in [`signing.md`](signing.md).
-No private key, public production key, or production signature was committed,
-pushed, printed, or uploaded.
+The temporary P-256 test package above was not signed with a production key.
+On 2026-12-30 the local production staging ceremony created the encrypted
+P-256 private key and DPAPI escrow outside the repository and committed only
+the public key (`release/keys/ttyd-rs-release-p256-2026.pem`, fingerprint
+`87c303f689395079b38979c9aa67da9c87f9d76121f6361acd306f9acb5750d5`). No
+production private key, passphrase, or encrypted backup is in the repository;
+physical offline media copies and an offline passphrase recovery record remain
+owner actions in [`signing.md`](signing.md).
 
 ## Remote CI evidence
 
@@ -158,8 +162,8 @@ long-running fuzzing campaign.
 - Repository actions default workflow permissions remain `read`; only the
   supply-chain job has the additional `pull-requests: read` permission needed
   by gitleaks v3, and PR commenting is disabled.
-- No repository secrets or variables are configured. No tags or releases
-  exist.
+- No repository secrets or variables are configured. No tags or published
+  releases exist.
 - GitHub API reads for branch protection and rulesets returned HTTP 403:
   `Upgrade to GitHub Pro or make this repository public to enable this feature.`
   The prepared payload remains in
@@ -192,9 +196,10 @@ The local screenshot is outside the repository at
 
 ## Unavailable or unexecuted checks
 
-- The production P-256 offline key ceremony has not been performed. No
-  production private or public key exists yet; this is the required
-  human-only signing action in [`signing.md`](signing.md).
+- The production P-256 key was generated in a local staging ceremony on a
+  non-air-gapped workstation. Physical air-gapped backup copies and an offline
+  passphrase recovery record have not been created; these remain owner actions
+  in [`signing.md`](signing.md).
 - Microsoft-trusted Authenticode signing and RFC 3161 timestamping have not
   been performed. They are required before broad public Windows distribution.
 - Branch protection/ruleset enforcement could not be activated because the

@@ -344,8 +344,10 @@ configuration are recorded there.
 The project must not be represented as public-release-ready until these are
 resolved:
 
-- execution of the owner's offline P-256 key ceremony and public-key commit;
-  no production private key exists yet;
+- physical transfer of the two encrypted-key staging copies to separate
+  physical offline devices and creation of a separate offline passphrase
+  recovery record; the public key is committed and the local staging ceremony
+  was not air-gapped;
 - Microsoft-trusted Authenticode signing and RFC 3161 timestamping before
   broad public Windows distribution;
 - a protected signed-artifact publication job that keeps the private key

@@ -135,10 +135,11 @@ for example, `openssl dgst -sha256 -sign <private-key> -out "${archive}.sig"
 metadata are written after the hook returns, so they describe the signed
 archive and record `signed: true` with `hook_executed: true`.
 
-The repository intentionally contains no production key, certificate,
-timestamp authority, or signature. The owner-only offline ceremony and
-custody procedure is in [`signing.md`](signing.md). No release-signing secret
-may be added to GitHub Actions.
+The repository contains only the production public key; it contains no
+production private key, certificate, timestamp authority, or signature. The
+completed local staging ceremony, custody status, and future offline procedure
+are in [`signing.md`](signing.md). No release-signing secret may be added to
+GitHub Actions.
 
 ## Verify a release
 
@@ -184,10 +185,12 @@ Authenticode requirements are in [`signing.md`](signing.md).
 
 ## Remaining release requirements
 
-These packages are not production-ready until the owner completes the offline
-P-256 key ceremony, the protected-main enforcement blocked by the current
-GitHub plan is enabled, scheduled runtime-fuzz findings are reviewed, and
-dependency/license exceptions have a documented process. Broad public Windows
-distribution additionally requires Microsoft-trusted Authenticode signing and
-timestamping. The exact remaining security and compatibility gaps are
-maintained in [`compatibility.md`](compatibility.md).
+The local P-256 staging ceremony and public-key commit are complete, but these
+packages are not production-ready until the owner transfers both encrypted-key
+staging copies to separate physical offline devices and creates a separate
+offline passphrase recovery record, the protected-main enforcement blocked by
+the current GitHub plan is enabled, scheduled runtime-fuzz findings are
+reviewed, and dependency/license exceptions have a documented process. Broad
+public Windows distribution additionally requires Microsoft-trusted
+Authenticode signing and timestamping. The exact remaining security and
+compatibility gaps are maintained in [`compatibility.md`](compatibility.md).

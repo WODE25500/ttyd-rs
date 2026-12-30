@@ -142,10 +142,12 @@ gh run list --repo WODE25500/ttyd-rs \
 
 Production signing is fixed as ECDSA P-256 (`prime256v1`) with SHA-256 using
 OpenSSL, an encrypted PKCS#8 private key, an SPKI PEM public key, and a
-detached ASN.1 DER signature over the exact archive. The planned public key
-path is `release/keys/ttyd-rs-release-p256-2026.pem`; the full ceremony,
-custody, distribution, rotation, revocation, and Authenticode decision is in
-[`signing.md`](signing.md).
+detached ASN.1 DER signature over the exact archive. The public key is
+committed at `release/keys/ttyd-rs-release-p256-2026.pem` with SubjectPublicKeyInfo
+DER SHA-256 fingerprint
+`87c303f689395079b38979c9aa67da9c87f9d76121f6361acd306f9acb5750d5`.
+The completed local staging status, custody, distribution, rotation,
+revocation, and Authenticode decision is in [`signing.md`](signing.md).
 
 `scripts/verify-release.ps1` and `scripts/verify-release.sh` fail unless the
 caller supplies:
@@ -184,24 +186,22 @@ scripts/verify-release.sh \
   --signature /tmp/ttyd-rs-signed/ttyd-rs-0.2.0-x86_64-unknown-linux-gnu.tar.gz.sig
 ```
 
-The signature is produced by the owner-controlled offline packaging signing
-hook before metadata and checksums are finalized. The repository tests generate
-temporary P-256 test keys and signatures, then prove acceptance of a valid
-package and rejection of a missing signature, missing key, missing verifier,
-manifest mismatch, and modified archive. Test keys are deleted with their
-temporary directory and never enter the repository.
+The signature is produced by the owner-controlled packaging signing hook
+before metadata and checksums are finalized. The 2026 local staging ceremony
+was executed on a non-air-gapped Windows workstation with the DPAPI escrow and
+byte-verified staging copies documented in [`signing.md`](signing.md). The
+repository tests generate temporary P-256 test keys and signatures, then prove
+acceptance of a valid package and rejection of a missing signature, missing
+key, missing verifier, manifest mismatch, and modified archive. Test keys are
+deleted with their temporary directory and never enter the repository.
 
-The owner `WODE25500` is the sole key custodian. The encrypted key is kept on
-two separate offline media, the passphrase is stored separately, and the
-public key plus fingerprint are committed through a reviewed change. No
-GitHub Actions secret or contributor path may sign production releases.
-Encrypted offline PKCS#8 custody is proportional to this project's size and
-avoids a network-exposed signing service.
-
-No production private key has been generated. The remaining human-only
-signing action is to execute the offline P-256 ceremony in
-[`signing.md`](signing.md), protect the ciphertext/passphrase, and commit only
-the public key and fingerprint. Before broad public Windows distribution, the
-owner must also apply Microsoft-trusted Authenticode with an RFC 3161
-timestamp before archive signing; archive signatures alone do not satisfy
-SmartScreen or Windows application-control policy.
+The owner `WODE25500` is the sole key custodian. The encrypted key, DPAPI
+CurrentUser escrow, and two byte-verified staging copies are held in owner-only
+local ACL-restricted directories outside this repository. No GitHub Actions
+secret or contributor path may sign production releases. The remaining
+human-only custody actions are to copy each staging copy to a separate
+physical offline device and create a separate offline passphrase recovery
+record. Before broad public Windows distribution, the owner must also apply
+Microsoft-trusted Authenticode with an RFC 3161 timestamp before archive
+signing; archive signatures alone do not satisfy SmartScreen or Windows
+application-control policy.
