@@ -2,7 +2,15 @@
 
 Decision date: 2026-12-30
 
-Status: design decided; the production private key has not been generated.
+Status: production P-256 private key generated locally on 2026-12-30 and held
+in owner-only custody; this repository contains only the public key.
+
+The key was generated on the owner's current Windows workstation using a
+process-only environment passphrase, Windows DPAPI passphrase escrow, and two
+byte-verified local staging copies. That workstation is not air-gapped; this
+is an offline-ready staging ceremony, not an air-gap assurance. Transfer of
+the encrypted key to two separate physical offline devices remains an owner
+action.
 
 Simplified Chinese translation: [signing.zh-CN.md](signing.zh-CN.md).
 This English document is authoritative; if the translation differs, use this
@@ -20,12 +28,14 @@ accepted by [`scripts/verify-release.ps1`](../scripts/verify-release.ps1) and
 | Signed object | Exact release archive bytes. `release.json` and `SHA256SUMS.txt` are validated against the archive before the signature check. |
 | Algorithm | ECDSA on NIST P-256 (`prime256v1`) with SHA-256. |
 | Signature encoding | ASN.1 DER, produced by `openssl dgst -sha256 -sign`. |
-| Private-key format | Encrypted PKCS#8 PEM using AES-256-CBC; the passphrase is entered interactively and is never a command-line argument. |
-| Public-key format | SubjectPublicKeyInfo PEM; safe to commit after the offline ceremony. |
+| Private-key format | Encrypted PKCS#8 PEM using AES-256-CBC; the 2026 staging run used DPAPI and a process-only environment variable, future offline signing may enter it interactively, and it is never a command-line argument. |
+| Public-key format | SubjectPublicKeyInfo PEM; committed to this repository. |
 | Key identifier | `ttyd-rs-release-p256-2026` |
-| Planned public-key path | `release/keys/ttyd-rs-release-p256-2026.pem` |
-| Signing authority | Repository owner `WODE25500` only, on an offline signing workstation. |
-| Private-key custody | Two separate offline hardware-encrypted or write-once media; passphrase in the owner's password manager plus a sealed offline recovery record. |
+| Public-key path | `release/keys/ttyd-rs-release-p256-2026.pem` |
+| Signing authority | Repository owner `WODE25500` only; the 2026 local staging ceremony was executed with owner-authorized local custody on a non-air-gapped Windows workstation. |
+| Private-key custody | Encrypted PKCS#8 key in an owner-only local directory plus two byte-verified local staging copies; DPAPI CurrentUser passphrase escrow with a deliberate local retrieval script; owner must copy each staging copy to separate physical offline hardware-encrypted or write-once media. |
+| Created date | 2026-12-30 |
+| Public-key fingerprint (SHA-256 of SubjectPublicKeyInfo DER) | `87c303f689395079b38979c9aa67da9c87f9d76121f6361acd306f9acb5750d5` |
 | Planned lifetime | Through 2028-12-31, or sooner on custody-device replacement, compromise, or loss. |
 | Rotation/revocation | Versioned key IDs; status and revocation list in this document plus a public security advisory/release notice. |
 | Verifier | OpenSSL 3.0 or later; release validation is performed with OpenSSL 3.5.7 on Windows and the Ubuntu OpenSSL 3 package. |
@@ -50,10 +60,10 @@ archive cannot satisfy the signature.
 
 ## Public-key distribution and trust root
 
-After the offline ceremony, only the public key is committed to
-`release/keys/ttyd-rs-release-p256-2026.pem` through a reviewed change. The
-same change records the key identifier, creation date, status, and SHA-256
-fingerprint of the SubjectPublicKeyInfo DER encoding in this document.
+The public key is committed to
+`release/keys/ttyd-rs-release-p256-2026.pem`. The fingerprint above is the
+SHA-256 digest of its SubjectPublicKeyInfo DER encoding. The repository does
+not contain the private key, passphrase, or encrypted private-key backups.
 
 Release notes must repeat the key identifier and full public-key fingerprint.
 Verifiers must obtain the key from a trusted checkout of this repository or
@@ -68,9 +78,12 @@ public is a separate owner decision.
 
 ## Offline generation ceremony
 
-These commands are documentation for the owner. They must be run only on an
-offline workstation, with the OpenSSL prompts answered directly by the owner.
-Do not paste a passphrase into a command line, shell history, CI variable,
+These commands document the ceremony and remain the procedure for future
+rotation. The 2026 key was generated on the owner's current Windows
+workstation, which is not air-gapped, with a process-only environment
+passphrase and Windows DPAPI escrow. Future generation should occur on a
+properly offline workstation with prompts answered directly by the owner. Do
+not paste a passphrase into a command line, shell history, CI variable,
 repository secret, or log.
 
 1. Prepare a network-disabled workstation with OpenSSL 3.0 or later, a clean
@@ -106,22 +119,38 @@ repository secret, or log.
 
 5. Copy only the encrypted private key to two offline, hardware-encrypted or
    write-once media kept in separate secure locations. Keep the passphrase in
-   the owner's password manager and a sealed offline recovery record, separate
-   from both media. Never store the plaintext private key.
+   a separate DPAPI CurrentUser escrow with a deliberate local retrieval
+   script. For the 2026 staging run, the DPAPI escrow exists locally; the
+   owner must create a separate offline passphrase recovery record before
+   treating custody as complete. Never store the plaintext private key.
 6. Return online with only `ttyd-rs-release-p256-2026.pem`, the public-key
    fingerprint, and the custody/date record. Commit the public key through a
    reviewed change; never copy the private key or passphrase into the
    repository, GitHub Actions, chat, or build logs.
 
-No production key is generated by this repository, CI, or its tests. The
-release-verifier test generates a temporary P-256 key in a temporary directory
-and removes it when the test finishes.
+No production key is generated or stored by this repository, CI, or its tests.
+The release-verifier test generates a temporary P-256 key in a temporary
+directory and removes it when the test finishes.
+
+Custody status: the encrypted key exists in an owner-only ACL-restricted local
+directory and in byte-verified `custody/media-a` and `custody/media-b` staging
+directories on the same workstation. These staging directories are not true
+offline media. Copy each staging copy separately to a physical offline
+hardware-encrypted or write-once device, and keep the DPAPI escrow and
+recovery material separate from both devices.
 
 ## Release signing procedure
 
-The owner signs on the offline workstation after building the clean release
-commit with the pinned Rust toolchain. The packaging script's signing hook
-must run before release metadata and checksums are finalized:
+The owner signs from owner-controlled custody after building the clean release
+commit with the pinned Rust toolchain. The 2026 local staging execution used
+the DPAPI CurrentUser escrow unlocked only inside the trusted local signing
+process, with the value placed in the process-only environment variable
+`TTYD_RELEASE_SIGNING_PASSPHRASE`, supplied to OpenSSL with
+`-passin env:TTYD_RELEASE_SIGNING_PASSPHRASE`, and cleared immediately after
+use. The passphrase value is never a command-line argument. Future
+production signing should use a properly air-gapped workstation and may enter
+the passphrase interactively. The packaging script's signing hook must run
+before release metadata and checksums are finalized:
 
 ```text
 openssl dgst -sha256 \
@@ -130,9 +159,11 @@ openssl dgst -sha256 \
   <release-archive>
 ```
 
-Enter the passphrase interactively when prompted. Move only the archive,
-release manifest, checksums, detached `.sig`, and public-key metadata online.
-Verify the transferred files before uploading:
+When interactively signing on future offline media, enter the passphrase only
+at the OpenSSL prompt. For the completed local staging run, the DPAPI path
+above was used. Move only the archive, release manifest, checksums, detached
+`.sig`, and public-key metadata online. Verify the transferred files before
+uploading:
 
 ```powershell
 .\scripts\verify-release.ps1 `
@@ -162,6 +193,26 @@ The owner `WODE25500` is the sole production signer and custody holder. The
 repository stores only the public key and this procedure. There is no release
 signing secret in GitHub Actions, no contributor signing path, and no
 automated release job with private-key access.
+
+Standing role boundary:
+
+- The owner performs the offline-only operations: workstation/media
+  preparation, private-key generation and passphrase custody, deliberate
+  passphrase retrieval, rotation/revocation, and Authenticode identity
+  use.
+- AC/automation using public files only may build unsigned candidates, run
+  tests, verify signatures/manifests/checksums with the committed public key,
+  compute the public-key fingerprint, prepare documentation and PRs, and
+  distribute public artifacts and detached signatures.
+- AC/automation must never read, generate, store, print, upload, or use the
+  production private key or passphrase, and must never create a GitHub Actions
+  signing secret or network signing service.
+
+The 2026 local staging ceremony was performed by AC under an explicit one-time
+owner delegation on the owner's Windows workstation. All secret handling
+stayed in owner-only local custody and never entered the repository, logs, or
+CI. This does not create a standing AC, CI, contributor, or release-job
+signing path.
 
 ## Rotation and compromise response
 
@@ -197,12 +248,17 @@ distribution of Windows binaries.
 
 ## Human-only release steps
 
-No production signing key exists yet. The remaining human-only signing action
-is:
+The production P-256 key was generated locally on 2026-12-30 and is not stored
+in this repository. The remaining human-only custody steps are:
 
-1. perform the offline P-256 ceremony above, protect the encrypted private key
-   and passphrase, and commit only the public key, key identifier, and
-   fingerprint through a reviewed change.
+1. copy each of the two byte-verified encrypted-key staging copies to a
+   separate physical offline hardware-encrypted or write-once device stored in
+   a separate secure location;
+2. deliberately retrieve the passphrase from the DPAPI CurrentUser escrow and
+   place it in the owner's offline password manager or sealed recovery record
+   kept separate from both encrypted-key devices;
+3. confirm the public-key fingerprint and key identifier in the release notes
+   before publishing anything.
 
 Before broad public Windows distribution, additionally obtain and use a
 Microsoft-trusted Authenticode identity and timestamp. Enabling protected-main
