@@ -1,10 +1,16 @@
 # ttyd-rs 0.2.0
 
-A small, real Rust web terminal compatible with a deliberately documented
-subset of [tsl0922/ttyd](https://github.com/tsl0922/ttyd). Version 0.2.0 adds
-release-hardening controls: native rustls TLS/WSS, CIDR-scoped reverse-proxy
-authentication, bounded authentication-failure throttling, strict Host/Origin
-policy, dependency/fuzz gates, CI, and reproducible local packaging.
+ttyd-rs is an independent, experimental Rust reimplementation of a documented
+subset of [tsl0922/ttyd](https://github.com/tsl0922/ttyd). It is not the
+official upstream ttyd project and is not affiliated with or endorsed by the
+upstream maintainers. The project is MIT-licensed; its embedded web UI comes
+from upstream ttyd with the third-party notices recorded in
+[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+
+Version 0.2.0 adds release-hardening controls: native rustls TLS/WSS,
+CIDR-scoped reverse-proxy authentication, bounded authentication-failure
+throttling, strict Host/Origin policy, dependency/fuzz gates, CI, and
+reproducible local packaging.
 
 This repository is locally runnable and packageable, but no binary release is
 published or signed. Review [`docs/compatibility.md`](docs/compatibility.md)
@@ -29,6 +35,18 @@ before exposing it outside a controlled environment.
   smoke, and local unsigned packaging
 - Fail-closed OpenSSL-compatible release verification and prepared branch
   protection configuration
+
+## Security and issue reporting
+
+Report suspected vulnerabilities privately through GitHub Security Advisories:
+<https://github.com/WODE25500/ttyd-rs/security/advisories/new>. Do not put
+credentials, private keys, credentials-bearing logs, or unredacted terminal
+transcripts in a public issue, pull request, or CI log.
+
+Use the public issue tracker for reproducible non-sensitive bugs and
+compatibility reports. The reporting scope, supported development line, and
+disclosure process are in [`SECURITY.md`](SECURITY.md); the enforced security
+boundaries are in [`docs/compatibility.md`](docs/compatibility.md).
 
 ## Build and validate
 
@@ -206,6 +224,7 @@ created or embedded by this repository.
 
 ## Documentation
 
+- [Security policy](SECURITY.md)
 - [Compatibility and security report](docs/compatibility.md)
 - [Validation evidence](docs/validation.md)
 - [Release packaging and verification](docs/release.md)

@@ -97,6 +97,7 @@ cp docs/compatibility.md docs/release.md docs/signing.md "${package_root}/docs/"
 cp docs/governance.md "${package_root}/docs/"
 cp docs/governance/branch-protection-main.json "${package_root}/docs/governance/"
 cp frontend/LICENSE.ttyd.txt "${package_root}/licenses/"
+cp frontend/LICENSE.xterm.txt "${package_root}/licenses/"
 
 binary_hash="$(sha256sum "${package_root}/bin/${binary_name}" | awk '{print $1}')"
 cat > "${package_root}/BUILD-INFO.json" <<EOF

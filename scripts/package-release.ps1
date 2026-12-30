@@ -105,6 +105,7 @@ try {
         Copy-Item -LiteralPath (Join-Path $repoRoot 'docs\signing.md') -Destination (Join-Path $packageRoot 'docs')
         Copy-Item -LiteralPath (Join-Path $repoRoot 'docs\governance\branch-protection-main.json') -Destination (Join-Path $packageRoot 'docs\governance')
         Copy-Item -LiteralPath (Join-Path $repoRoot 'frontend\LICENSE.ttyd.txt') -Destination (Join-Path $packageRoot 'licenses')
+        Copy-Item -LiteralPath (Join-Path $repoRoot 'frontend\LICENSE.xterm.txt') -Destination (Join-Path $packageRoot 'licenses')
 
         $binaryHash = (Get-FileHash -LiteralPath (Join-Path $packageRoot (Join-Path 'bin' $binaryName)) -Algorithm SHA256).Hash.ToLowerInvariant()
         $buildInfo = [ordered]@{

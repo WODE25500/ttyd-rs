@@ -14,10 +14,15 @@ from upstream ttyd, extracted without source changes:
 - License: MIT; the complete upstream notice is preserved in
   [`frontend/LICENSE.ttyd.txt`](frontend/LICENSE.ttyd.txt).
 
-The upstream frontend build bundles xterm.js, Preact, and their declared
-addons as recorded by upstream `html/package.json` and `html/yarn.lock`.
-Those packages are distributed under MIT-compatible licenses; their copyright
-and license terms remain with their respective authors.
+The pinned upstream frontend build bundles `@xterm/xterm 5.5.0`, its seven
+`@xterm/addon-*` packages, `preact 10.19.6`, `decko 1.2.0`,
+`file-saver 2.0.5`, `trzsz 1.1.5`, and `whatwg-fetch 3.6.20` under MIT, and
+`js-base64 3.7.7` under BSD-3-Clause. The `zmodem.js 0.1.10` bundle and its
+`crc-32 1.2.0`, `exit-on-epipe 1.0.1`, and `printj 1.1.0` dependency chain
+are Apache-2.0 as recorded by upstream `html/package.json` and
+`html/yarn.lock`. The xterm.js MIT notice is preserved in
+[`frontend/LICENSE.xterm.txt`](frontend/LICENSE.xterm.txt). All other
+copyright and license terms remain with their respective authors.
 
 The Rust implementation in this repository was written independently against
 the observable upstream CLI, HTTP, WebSocket, and PTY behavior documented in

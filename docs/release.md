@@ -17,6 +17,7 @@ ttyd-rs-0.2.0-<target>/
   docs/release.md
   docs/signing.md
   licenses/LICENSE.ttyd.txt
+  licenses/LICENSE.xterm.txt
   BUILD-INFO.json
   LICENSE
   README.md
