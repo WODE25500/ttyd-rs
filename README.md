@@ -204,6 +204,16 @@ rotation, revocation, and Authenticode requirements. See
 Dependabot policy, and scheduled fuzz operation. No production signing key is
 created or embedded by this repository.
 
+## Documentation
+
+- [Compatibility and security report](docs/compatibility.md)
+- [Validation evidence](docs/validation.md)
+- [Release packaging and verification](docs/release.md)
+- [Production signing and key custody](docs/signing.md)
+- [Production signing and key custody (Simplified Chinese)](docs/signing.zh-CN.md)
+- [Repository governance and recurring security](docs/governance.md)
+- [Fuzz targets](fuzz/README.md)
+
 ## Compatibility and attribution
 
 Implemented upstream-compatible flags are:

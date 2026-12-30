@@ -4,6 +4,10 @@ Decision date: 2026-12-30
 
 Status: design decided; the production private key has not been generated.
 
+Simplified Chinese translation: [signing.zh-CN.md](signing.zh-CN.md).
+This English document is authoritative; if the translation differs, use this
+source.
+
 ## Decision
 
 ttyd-rs release archives will be signed with ECDSA P-256 (`prime256v1`) and
