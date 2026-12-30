@@ -4,7 +4,8 @@ Validation date: 2026-12-30
 
 Implementation: `ttyd-rs 0.2.0`
 
-Repository: private `WODE25500/ttyd-rs`
+Repository: <https://github.com/WODE25500/ttyd-rs> (public since 2026-12-30;
+private during the original local hardening work)
 
 Default branch: `main`
 
@@ -155,23 +156,74 @@ long-running fuzzing campaign.
 
 ## Repository governance checks
 
-- GitHub reports `main` as the private repository default branch, and local
-  `origin/main` tracks it.
-- Dependabot alerts and automated security fixes are enabled; the open alert
-  query returned `[]`.
+Verified on 2026-12-30 after the owner-authorized public transition:
+
+- GitHub reports public visibility, `main` as the default branch, and local
+  `origin/main` agrees with the branch head.
+- Classic branch protection for `main` is active: pull requests are required,
+  all nine CI contexts are required with strict branch freshness, linear
+  history and conversation resolution are required, and force-pushes and
+  deletion are blocked.
+- `enforce_admins` is false so the repository owner retains documented
+  break-glass recovery; `required_approving_review_count` is 0 because there
+  is no second maintainer to approve a solo-owner pull request.
+- The prepared payload had to be corrected for a user-owned repository: the
+  first `PUT` returned HTTP 422 for an organization-only
+  `dismissal_restrictions` field. Removing that field made the `PUT` succeed;
+  the verified payload is
+  [`governance/branch-protection-main.json`](governance/branch-protection-main.json).
+- Dependabot vulnerability alerts and automated security updates are enabled;
+  the open Dependabot alert count is zero.
+- Secret scanning and push protection are enabled, private vulnerability
+  reporting is enabled, and the open secret-scanning alert count is zero.
+  Non-provider patterns and validity checks remain disabled rather than
+  enabling additional paid features.
 - Repository actions default workflow permissions remain `read`; only the
   supply-chain job has the additional `pull-requests: read` permission needed
-  by gitleaks v3, and PR commenting is disabled.
-- No repository secrets or variables are configured. No tags or published
-  releases exist.
-- GitHub API reads for branch protection and rulesets returned HTTP 403:
-  `Upgrade to GitHub Pro or make this repository public to enable this feature.`
-  The prepared payload remains in
-  [`governance/branch-protection-main.json`](governance/branch-protection-main.json).
+  by gitleaks v3, and PR commenting is disabled. Full-length commit-SHA
+  action pinning is required.
+- Repository secrets, repository variables, environments, and outside
+  collaborators are all zero. No tags or releases exist.
 
-The private-repository plan limit means protected-main enforcement is not
-active. This was not bypassed by making the repository public or granting
-broader permissions.
+## Public-release preflight evidence
+
+Before changing visibility, commit `bdab183` added the explicit independent
+experimental-project disclaimer to `README.md`, added `SECURITY.md` and
+issue-reporting guidance, preserved the xterm.js MIT notice, and included it
+in release packages. The exact clean tree had 52 files, and gitleaks 8.30.1
+(the downloaded release zip matched official SHA-256
+`d29144deff3a68aa93ced33dddf84b7fdc26070add4aa0f4513094c8332afc4e`)
+reported no findings under the repository policy across all 30 commits and the
+exported current tree. Running the default rule set directly also produced
+only the known deterministic test token, minified xterm.js `FourKeyMap`, and
+historical-prose `key rotation,` false positives already covered by
+`.gitleaks.toml`; no private-key PEM block, credential file, or production
+private key was present.
+
+## Public CI transition evidence
+
+The preflight push created workflow run
+[`52657474783`](https://github.com/WODE25500/ttyd-rs/actions/runs/52657474783)
+for `bdab183` while the repository was still private. Attempt 1 failed all
+three lint jobs before any steps executed because GitHub reported an account
+billing/spending-limit block; downstream jobs were skipped.
+
+After the owner-authorized visibility change, run attempt 2 was started and
+completed with `success`. All nine jobs completed successfully:
+
+- `lint (ubuntu-latest)`
+- `lint (windows-latest)`
+- `lint (macos-latest)`
+- `Linux real PTY runtime smoke (ubuntu-latest)`
+- `Windows ConPTY runtime smoke (windows-latest)`
+- `macOS compile-only coverage (macos-latest)`
+- `dependency, fuzz-compile, and secret gates`
+- `linux-x86_64 artifact`
+- `windows-x86_64 artifact`
+
+This confirms that the prior account billing/spending-limit block did not
+prevent these standard GitHub-hosted runner jobs once the repository was
+public; attempt 1 remains recorded as failed rather than rewritten.
 
 ## Browser and PTY/ConPTY evidence
 
@@ -202,9 +254,10 @@ The local screenshot is outside the repository at
   in [`signing.md`](signing.md).
 - Microsoft-trusted Authenticode signing and RFC 3161 timestamping have not
   been performed. They are required before broad public Windows distribution.
-- Branch protection/ruleset enforcement could not be activated because the
-  private repository's GitHub plan returns HTTP 403. The prepared exact
-  configuration is not represented as active.
+- SignPath Foundation sponsorship has not been submitted or accepted. The
+  factual application dossier is at
+  `F:\CODEX\ttyd-rs-signpath-application.md`; it records the missing release
+  and reputation evidence that may affect eligibility.
 - Runtime libFuzzer execution was performed on the Ubuntu GitHub Actions
   runner; local Windows does not claim runtime fuzz coverage.
 - The browser smoke was not repeated after the dependency and documentation

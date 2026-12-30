@@ -189,9 +189,9 @@ Authenticode requirements are in [`signing.md`](signing.md).
 The local P-256 staging ceremony and public-key commit are complete, but these
 packages are not production-ready until the owner transfers both encrypted-key
 staging copies to separate physical offline devices and creates a separate
-offline passphrase recovery record, the protected-main enforcement blocked by
-the current GitHub plan is enabled, scheduled runtime-fuzz findings are
+offline passphrase recovery record, scheduled runtime-fuzz findings are
 reviewed, and dependency/license exceptions have a documented process. Broad
 public Windows distribution additionally requires Microsoft-trusted
-Authenticode signing and timestamping. The exact remaining security and
-compatibility gaps are maintained in [`compatibility.md`](compatibility.md).
+Authenticode signing and timestamping. The repository is public and classic
+protection for `main` is active. The exact remaining security and compatibility
+gaps are maintained in [`compatibility.md`](compatibility.md).
