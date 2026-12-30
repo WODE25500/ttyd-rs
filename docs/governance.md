@@ -7,16 +7,16 @@ release-hardening history. The earlier `prototype/rust-compat` branch was
 renamed without rewriting commits, and local tracking was updated to
 `origin/main`.
 
-The intended merge policy is:
+The repository is public at <https://github.com/WODE25500/ttyd-rs>. The merge
+policy for `main` is enforced with classic branch protection:
 
 - pull requests only for `main`;
 - linear history, with no force-pushes or branch deletion;
 - all CI and supply-chain check contexts required before merge;
 - dependency and release changes reviewed as code, never auto-merged.
 
-The repository is currently private on a plan where GitHub rejects both
-classic branch protection and repository rulesets. On 2026-12-30 the exact
-API responses were:
+On 2026-12-30, before the repository was made public, GitHub rejected both
+classic branch protection and repository rulesets with HTTP 403:
 
 ```text
 GET /repos/WODE25500/ttyd-rs/branches/main/protection
@@ -28,10 +28,24 @@ HTTP 403:
 {"message":"Upgrade to GitHub Pro or make this repository public to enable this feature.","documentation_url":"https://docs.github.com/rest/repos/rules#get-all-repository-rulesets","status":"403"}
 ```
 
-The exact prepared classic-protection payload is
+After the owner-authorized public transition, the repository owner applied
+the prepared payload:
+
+```text
+PUT /repos/WODE25500/ttyd-rs/branches/main/protection
+```
+
+The first attempt returned HTTP 422 because the payload included an empty
+`dismissal_restrictions` object:
+
+```text
+{"message":"Validation Failed","errors":["Only organization repositories can have users and team restrictions"],"documentation_url":"https://docs.github.com/rest/branches/branch-protection#update-branch-protection","status":422}
+```
+
+That organization-only field was removed from the final payload, and the
+`PUT` then succeeded. The authoritative payload is
 [`governance/branch-protection-main.json`](governance/branch-protection-main.json).
-After the plan enables the feature, apply it without changing repository
-visibility:
+Reproduce or update it with:
 
 ```text
 gh api --method PUT \
@@ -40,13 +54,36 @@ gh api --method PUT \
   --input docs/governance/branch-protection-main.json
 ```
 
-The payload requires a pull request, linear history, conversation resolution,
-all nine actual CI contexts, and blocks force-pushes and deletion.
+The active classic protection has `strict` required status checks for all
+nine CI contexts, requires a pull request, requires linear history and
+conversation resolution, and blocks force-pushes and branch deletion.
 `enforce_admins` is false so the repository owner retains break-glass
-recovery; normal changes should not bypass the checks. The solo-owner setup
+recovery; normal changes must not bypass the checks. The solo-owner setup
 uses zero required approving reviews because GitHub does not count a
 self-approval; add a second maintainer and raise the review count when one is
-available.
+available. `GET /repos/WODE25500/ttyd-rs/rulesets` returns an empty list;
+enforcement is the classic protection above.
+
+## Public repository security settings
+
+Verified on 2026-12-30 after the visibility transition:
+
+- GitHub reports `visibility: public`, `private: false`, default branch
+  `main`, and repository owner `WODE25500`.
+- Vulnerability alerts and Dependabot automated security updates are
+  enabled; the open Dependabot alert count is zero.
+- Secret scanning and secret scanning push protection are enabled; the open
+  secret-scanning alert count is zero.
+- Private vulnerability reporting is enabled and is the reporting path linked
+  from `SECURITY.md`.
+- Secret-scanning non-provider patterns and validity checks remain disabled;
+  this milestone did not enable additional paid secret-protection features.
+- The default GitHub Actions token permission is `read`, with approval of
+  pull-request reviews disabled. Individual workflows retain `contents: read`,
+  and the supply-chain job adds only `pull-requests: read`.
+- Full-length commit-SHA action pinning is enforced for repository Actions.
+- Repository secrets, repository variables, environments, and outside
+  collaborators are all zero. There are no tags or releases.
 
 ## Dependabot policy
 

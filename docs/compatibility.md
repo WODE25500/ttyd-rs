@@ -334,10 +334,11 @@ see [`signing.md`](signing.md).
 
 The governance model, Dependabot review policy, scheduled fuzz behavior,
 branch-protection payload, signing custody, and release steps are documented
-in [`governance.md`](governance.md) and [`signing.md`](signing.md). Branch
-protection and repository rulesets are currently blocked by the private
-repository's GitHub plan; the exact API 403 response and prepared
-configuration are recorded there.
+in [`governance.md`](governance.md) and [`signing.md`](signing.md). The
+repository is public and its `main` branch has active classic branch
+protection for pull requests, linear history, all nine CI contexts, and
+blocked force-pushes/deletions; the applied payload and API verification are
+recorded there.
 
 ## Remaining release risks and gaps
 
@@ -354,8 +355,6 @@ resolved:
   offline;
 - long-running libFuzzer campaigns and shared corpus management beyond the
   bounded weekly/manual smoke;
-- enforced branch protection/rulesets while the private repository remains
-  on a plan that returns HTTP 403 for these features;
 - certificate hot reload, client-certificate authentication, CA controls, and
   HSTS, encrypted private keys, and enforced operating-system key permissions;
 - trusted-proxy client attribution/per-user throttling at the proxy;

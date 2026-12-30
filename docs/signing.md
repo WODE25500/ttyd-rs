@@ -71,10 +71,9 @@ from the public release/trust page, never from the untrusted release archive
 or its extraction directory. The release archive does not ship its own trust
 anchor.
 
-The repository is currently private. Before any public binary release, the
-public key and revocation record must be made available through the eventual
-public repository or an equivalent public trust page. Making the repository
-public is a separate owner decision.
+The repository is public at <https://github.com/WODE25500/ttyd-rs>. The public
+key and revocation record are available through the public `main` branch and
+must also be repeated in release notes for any binary release.
 
 ## Offline generation ceremony
 
@@ -261,6 +260,5 @@ in this repository. The remaining human-only custody steps are:
    before publishing anything.
 
 Before broad public Windows distribution, additionally obtain and use a
-Microsoft-trusted Authenticode identity and timestamp. Enabling protected-main
-rules remains a separate GitHub account-plan prerequisite and is not waived by
-this signing decision.
+Microsoft-trusted Authenticode identity and timestamp. Classic branch
+protection for `main` is active; see [`governance.md`](governance.md).

@@ -13,8 +13,8 @@ throttling, strict Host/Origin policy, dependency/fuzz gates, CI, and
 reproducible local packaging.
 
 This repository is locally runnable and packageable, but no binary release is
-published or signed. Review [`docs/compatibility.md`](docs/compatibility.md)
-before exposing it outside a controlled environment.
+published. Review [`docs/compatibility.md`](docs/compatibility.md) before
+exposing it outside a controlled environment.
 
 ## What works
 
@@ -33,8 +33,8 @@ before exposing it outside a controlled environment.
 - Windows/Ubuntu runtime CI, macOS compile coverage, RustSec audit,
   cargo-deny, compile-checked fuzz targets, a bounded scheduled runtime-fuzz
   smoke, and local unsigned packaging
-- Fail-closed OpenSSL-compatible release verification and prepared branch
-  protection configuration
+- Fail-closed OpenSSL-compatible release verification and active `main`
+  branch protection
 
 ## Security and issue reporting
 
